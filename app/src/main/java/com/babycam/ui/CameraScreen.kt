@@ -90,7 +90,7 @@ private fun CameraContent(onStopped: () -> Unit) {
     val st by CameraStreamService.state.collectAsStateWithLifecycle()
     val pairedViewers by PairingStore.viewers.collectAsStateWithLifecycle()
     var dimmed by rememberSaveable { mutableStateOf(false) }
-    var showQr by rememberSaveable { mutableStateOf(true) }
+    var showQr by rememberSaveable { mutableStateOf(CameraPrefs.showQr(ctx)) }
 
     LaunchedEffect(Unit) {
         if (!CameraStreamService.state.value.running) CameraStreamService.start(ctx)
@@ -141,7 +141,7 @@ private fun CameraContent(onStopped: () -> Unit) {
                 }
             }
 
-            if (st.running) PairCard(st, showQr, onShowQr = { showQr = it })
+            if (st.running) PairCard(st, showQr, onShowQr = { showQr = it; CameraPrefs.setShowQr(ctx, it) })
 
             if (pairedViewers.isNotEmpty()) {
                 Column(
