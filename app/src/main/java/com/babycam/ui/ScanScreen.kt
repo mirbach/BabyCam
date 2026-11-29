@@ -9,19 +9,17 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -31,7 +29,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -45,23 +42,19 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanScreen(onBack: () -> Unit, onPayload: (String) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var handled by remember { mutableStateOf(false) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Scan camera QR code") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-            )
-        }
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { BabyTopBar("Scan pairing code", onBack) },
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
+        Box(
+            Modifier.padding(pad).padding(horizontal = 18.dp).padding(bottom = 18.dp).fillMaxSize()
+                .clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        ) {
             PermissionGate(listOf(Manifest.permission.CAMERA), "The camera is needed to scan the pairing QR code.") {
                 QrScannerView(Modifier.fillMaxSize()) { raw ->
                     if (handled) return@QrScannerView
@@ -73,14 +66,21 @@ fun ScanScreen(onBack: () -> Unit, onPayload: (String) -> Unit) {
                         onFailure = { error = it.message },
                     )
                 }
+                // Viewfinder frame
+                Box(
+                    Modifier.align(Alignment.Center).size(240.dp)
+                        .border(3.dp, Nightlight.Amber, RoundedCornerShape(32.dp))
+                )
                 Text(
                     error ?: "Point at the QR code shown on the camera phone",
-                    color = if (error != null) MaterialTheme.colorScheme.error else Color.White,
+                    color = if (error != null) Nightlight.Coral else Nightlight.Ink,
+                    style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .padding(16.dp)
                         .fillMaxWidth()
-                        .background(Color(0x99000000))
+                        .background(Nightlight.Glass, RoundedCornerShape(24.dp))
                         .padding(16.dp),
                 )
             }

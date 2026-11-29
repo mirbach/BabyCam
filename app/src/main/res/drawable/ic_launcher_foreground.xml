@@ -7,6 +7,6 @@
     <!-- lens arm -->
     <path android:fillColor="#FFFFFFFF" android:pathData="M70,48l10,-6v24l-10,-6z" />
     <!-- heart -->
-    <path android:fillColor="#FFE91E63"
+    <path android:fillColor="#FFFFBE7A"
         android:pathData="M48,62c-0.4,0 -9,-5.5 -9,-11a4.8,4.8 0,0 1,9 -2.3a4.8,4.8 0,0 1,9 2.3c0,5.5 -8.6,11 -9,11z" />
 </vector>
