@@ -1,6 +1,7 @@
 package com.babycam.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +30,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +45,9 @@ import com.babycam.R
 import com.babycam.service.ViewerService
 import com.babycam.service.ViewerService.Status
 import kotlin.math.sqrt
+
+/** At or below this level (and not charging) the camera battery turns coral. */
+private const val LOW_BATTERY = 20
 
 /** Relative heights of the sound meter bars, low at the edges like a soft waveform. */
 private val MeterShape = listOf(
@@ -97,6 +108,8 @@ fun WatchScreen(onClose: () -> Unit) {
                 container = Nightlight.GlassLight,
                 content = Nightlight.Ink,
             )
+            Spacer(Modifier.weight(1f))
+            st.cameraBattery?.let { BatteryPill(level = it, charging = st.cameraCharging) }
         }
 
         Column(
@@ -135,6 +148,63 @@ fun WatchScreen(onClose: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** Camera phone battery: a small battery glyph filled to the level, plus the percentage. */
+@Composable
+private fun BatteryPill(level: Int, charging: Boolean) {
+    val low = level <= LOW_BATTERY && !charging
+    val accent = if (low) Nightlight.Coral else Nightlight.Amber
+    val spoken = "Camera battery $level percent" + when {
+        charging -> ", charging"
+        low -> ", low"
+        else -> ""
+    }
+    Row(
+        Modifier.background(Nightlight.GlassLight, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)
+            .clearAndSetSemantics { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        BatteryGlyph(level = level, fill = accent)
+        if (charging) {
+            Icon(painterResource(R.drawable.ic_bolt), contentDescription = null, tint = Nightlight.Amber, modifier = Modifier.size(14.dp))
+        }
+        Text("$level%", color = if (low) Nightlight.Coral else Nightlight.Ink, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun BatteryGlyph(level: Int, fill: Color) {
+    Canvas(Modifier.size(width = 24.dp, height = 12.dp)) {
+        val stroke = 1.5.dp.toPx()
+        val nub = 2.dp.toPx()
+        val bodyW = size.width - nub - 1.dp.toPx()
+        drawRoundRect(
+            color = Nightlight.Muted,
+            topLeft = Offset(stroke / 2, stroke / 2),
+            size = Size(bodyW - stroke, size.height - stroke),
+            cornerRadius = CornerRadius(3.dp.toPx()),
+            style = Stroke(stroke),
+        )
+        drawRoundRect(
+            color = Nightlight.Muted,
+            topLeft = Offset(size.width - nub, size.height * 0.3f),
+            size = Size(nub, size.height * 0.4f),
+            cornerRadius = CornerRadius(1.dp.toPx()),
+        )
+        val inset = stroke + 1.dp.toPx()
+        val inner = bodyW - inset * 2
+        val w = (inner * level.coerceIn(0, 100) / 100f).coerceAtLeast(if (level > 0) 1.5.dp.toPx() else 0f)
+        if (w > 0f) {
+            drawRoundRect(
+                color = fill,
+                topLeft = Offset(inset, inset),
+                size = Size(w, size.height - inset * 2),
+                cornerRadius = CornerRadius(1.5.dp.toPx()),
             )
         }
     }

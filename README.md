@@ -18,7 +18,7 @@ The phones need **Android 12 (API 31)** or newer. The app targets API 36.
 3. On your phone, tap **Use as Viewer → Pair camera** and scan the code. Video and sound start.
 4. Next time, open **Use as Viewer** and tap the camera in the list. No scanning is needed.
 
-You can lock either phone and the stream keeps going: the camera keeps streaming and the viewer keeps playing sound. A notification with a **Stop** button stays visible while it runs. For long sessions, keep the camera phone plugged in. Also tap *Allow running unrestricted* on the camera screen so battery optimisation doesn't stop it.
+You can lock either phone and the stream keeps going: the camera keeps streaming and the viewer keeps playing sound. A notification with a **Stop** button stays visible while it runs. For long sessions, keep the camera phone plugged in. Also tap *Allow running unrestricted* on the camera screen so battery optimisation doesn't stop it. The viewer shows the camera phone's battery level in the top right corner of the live view; it turns coral at 20% or less.
 
 ## How it works
 

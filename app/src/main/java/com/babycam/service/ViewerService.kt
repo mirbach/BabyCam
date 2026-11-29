@@ -49,6 +49,9 @@ class ViewerService : Service() {
         val message: String? = null,
         val audioLevel: Float = 0f,
         val muted: Boolean = false,
+        /** Camera phone battery in percent; null until the camera reports it (older cameras never do). */
+        val cameraBattery: Int? = null,
+        val cameraCharging: Boolean = false,
     )
 
     companion object {
@@ -249,13 +252,19 @@ class ViewerService : Service() {
                 val body = channel.open(raw) ?: throw IOException("Rejected unauthenticated message")
                 val m = Msg.decode(body) ?: continue
                 if (m.t == Msg.BYE) break
+                if (m.t == Msg.BATTERY) {
+                    val level = m.lvl ?: continue
+                    _state.update { it.copy(cameraBattery = level.coerceIn(0, 100), cameraCharging = m.chg == true) }
+                    continue
+                }
                 viewerSession.onSignal(m)
             }
         } finally {
             session = null
             viewerSession?.close()
             runCatching { client.close() }
-            _state.update { it.copy(audioLevel = 0f) }
+            // Don't show a stale battery level while reconnecting.
+            _state.update { it.copy(audioLevel = 0f, cameraBattery = null, cameraCharging = false) }
         }
     }
 
