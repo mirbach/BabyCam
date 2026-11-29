@@ -23,6 +23,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         volumeControlStream = AudioManager.STREAM_MUSIC
+        // The viewer was watching but its process was killed and not brought back: warn loudly.
+        runCatching { ViewerService.warnIfKilled(this) }
         setContent {
             BabyCamTheme { BabyCamNav() }
         }
