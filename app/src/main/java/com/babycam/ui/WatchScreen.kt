@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.babycam.R
 import com.babycam.service.ViewerService
+import com.babycam.service.VpnWatcher
 import com.babycam.service.ViewerService.Status
 import kotlin.math.sqrt
 
@@ -73,6 +74,7 @@ private val MeterShape = listOf(
 @Composable
 fun WatchScreen(onClose: () -> Unit) {
     val st by ViewerService.state.collectAsStateWithLifecycle()
+    val vpn by VpnWatcher.active.collectAsStateWithLifecycle()
     BackHandler(onBack = onClose)
     val streaming = st.status == Status.STREAMING
 
@@ -171,6 +173,15 @@ fun WatchScreen(onClose: () -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = Nightlight.Coral, contentColor = Nightlight.OnCoral),
                     modifier = Modifier.height(64.dp),
                 ) { Text("Stop watching", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp)) }
+            }
+            if (vpn) {
+                Text(
+                    "VPN on – if the picture drops, turn it off or allow local network access.",
+                    color = Nightlight.Amber,
+                    style = MaterialTheme.typography.labelLarge,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             BatteryHint()
             Text(

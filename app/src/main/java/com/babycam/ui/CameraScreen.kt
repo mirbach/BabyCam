@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.babycam.pairing.PairingStore
 import com.babycam.pairing.QrCode
 import com.babycam.service.CameraStreamService
+import com.babycam.service.VpnWatcher
 
 @Composable
 fun CameraScreen(onBack: () -> Unit) {
@@ -102,6 +103,17 @@ private fun CameraContent(onStopped: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             StatusLine(st)
+
+            val vpn by VpnWatcher.active.collectAsStateWithLifecycle()
+            if (vpn) {
+                Text(
+                    "A VPN is on. Viewers may not be able to connect. Turn it off or allow local network access in the VPN app.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.error,
+                    modifier = Modifier.fillMaxWidth()
+                        .background(c.errorContainer.copy(alpha = 0.35f), MaterialTheme.shapes.large).padding(14.dp),
+                )
+            }
 
             val streamer = CameraStreamService.streamer
             if (st.running && streamer != null) {

@@ -92,6 +92,7 @@ app/src/main/java/com/babycam/
 | **Video could not start** | The phones can talk, but the video path is blocked. Usually the same client isolation; try your main Wi-Fi or a phone hotspot. |
 | **QR code is outdated** | Each code works for one pairing only. Scan the code the camera shows now. |
 | **Camera does not know this phone** | The viewer was removed on the camera. Pair again. |
+| **A VPN is on** | A VPN on either phone can block the phones from reaching each other. Turn it off, or allow local network access (LAN bypass) in the VPN app. |
 
 ---
 

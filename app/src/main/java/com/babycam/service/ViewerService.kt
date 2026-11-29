@@ -79,6 +79,8 @@ class ViewerService : Service() {
         private const val ALERT_AFTER_MS = 30_000L
         /** Same, before the first picture arrived: the alert also sounds when it never connected at all. */
         private const val FIRST_CONNECT_ALERT_AFTER_MS = 60_000L
+        private const val VPN_TEXT =
+            "A VPN is on. It may block the connection to the camera. Turn it off or allow local network access in the VPN app."
         private const val STOPPED_TEXT = "BabyCam stopped watching – open the app to resume"
 
         private val _state = MutableStateFlow(State())
@@ -258,6 +260,7 @@ class ViewerService : Service() {
                     Status.RECONNECTING,
                     when {
                         !wifi -> "Waiting for Wi-Fi…"
+                        VpnWatcher.active.value -> VPN_TEXT
                         lastFailure != null -> "${lastFailure!!.trimEnd('.')} – $retryIn"
                         else -> "Camera unavailable – $retryIn"
                     },
@@ -276,8 +279,19 @@ class ViewerService : Service() {
      */
     private suspend fun tryAddress(address: Pair<String, Int>, target: Target, key: ByteArray, pairing: Boolean): Connected? {
         setStatus(Status.CONNECTING, null)
-        val client = SignalingClient(address.first, address.second, network.current?.socketFactory)
-        if (!client.open(OPEN_TIMEOUT_MS)) return null
+        val where = "${address.first}:${address.second}"
+        val wifiFactory = network.current?.socketFactory
+        var client = SignalingClient(address.first, address.second, wifiFactory)
+        if (client.open(OPEN_TIMEOUT_MS)) {
+            Log.i(TAG, "signaling to $where opened (${if (wifiFactory != null) "bound to Wi-Fi" else "default network"})")
+        } else {
+            // A lockdown VPN refuses sockets bound to the Wi-Fi network; its own routing may still reach the LAN.
+            if (wifiFactory == null || !VpnWatcher.active.value) return null
+            Log.i(TAG, "Wi-Fi-bound signaling to $where failed with a VPN on, trying the default network")
+            client = SignalingClient(address.first, address.second, null)
+            if (!client.open(OPEN_TIMEOUT_MS)) return null
+            Log.i(TAG, "signaling to $where opened through the default network (VPN)")
+        }
         try {
             setStatus(Status.AUTHENTICATING, null)
             val hs = ViewerHandshake(PairingStore.deviceId, PairingStore.deviceName, target.cameraId, key, pairing)
