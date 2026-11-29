@@ -1,8 +1,14 @@
 package com.babycam.ui
 
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +34,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -35,11 +44,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.babycam.R
 import com.babycam.service.ViewerService
@@ -112,6 +124,24 @@ fun WatchScreen(onClose: () -> Unit) {
             st.cameraBattery?.let { BatteryPill(level = it, charging = st.cameraCharging) }
         }
 
+        // Connected but something is wrong on the camera side: say so over the picture.
+        val warning = when {
+            !streaming -> null
+            st.cameraProblem != null -> st.cameraProblem
+            st.videoStalled -> "The picture has frozen. Check the camera phone."
+            else -> null
+        }
+        if (warning != null) {
+            Text(
+                warning,
+                color = Nightlight.OnCoral,
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(32.dp)
+                    .background(Nightlight.Coral, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
+            )
+        }
+
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(12.dp)
                 .background(Nightlight.Glass, RoundedCornerShape(32.dp)).padding(20.dp),
@@ -142,6 +172,7 @@ fun WatchScreen(onClose: () -> Unit) {
                     modifier = Modifier.height(64.dp),
                 ) { Text("Stop watching", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp)) }
             }
+            BatteryHint()
             Text(
                 if (st.muted) "Sound is muted." else "Lock the phone to keep listening.",
                 color = Nightlight.Muted,
@@ -208,6 +239,35 @@ private fun BatteryGlyph(level: Int, fill: Color) {
             )
         }
     }
+}
+
+/**
+ * Battery optimisation can stop the viewer overnight on many phones, just like the camera,
+ * so offer the same "run unrestricted" shortcut here until it is granted.
+ */
+@SuppressLint("BatteryLife")
+@Composable
+private fun BatteryHint() {
+    val ctx = LocalContext.current
+    val pm = remember { ctx.getSystemService(PowerManager::class.java) }
+    var ignoring by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(ctx.packageName)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        ignoring = pm.isIgnoringBatteryOptimizations(ctx.packageName)
+    }
+    if (ignoring) return
+    Text(
+        "Allow running unrestricted, so the phone does not stop listening overnight",
+        color = Nightlight.Amber,
+        style = MaterialTheme.typography.labelLarge,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+            .clickable {
+                ctx.startActivity(
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
+                )
+            }
+            .padding(vertical = 6.dp),
+    )
 }
 
 /** Bar meter: bars light up in amber from the left as the sound level rises. */

@@ -31,6 +31,8 @@ class ViewerSession(
         fun onConnected()
         fun onFailed(reason: String)
         fun onAudioLevel(level: Float)
+        /** True when video frames stopped arriving although the connection is up; false once they resume. */
+        fun onVideoStalled(stalled: Boolean) {}
     }
 
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "BabyCamViewer") }
@@ -43,6 +45,12 @@ class ViewerSession(
     private var remoteAudio: AudioTrack? = null
     private var muted = initiallyMuted
     private var disconnectJob: Job? = null
+    private var connected = false
+
+    // Frozen-video detection, only touched on [executor].
+    private var lastFramesDecoded = -1L
+    private var lastFrameProgressAt = 0L
+    private var stalled = false
 
     private val observer = object : PcObserver() {
         override fun onIceCandidate(candidate: IceCandidate) {
@@ -75,17 +83,47 @@ class ViewerSession(
             pc = Rtc.factory.createPeerConnection(Rtc.rtcConfig(), observer)
             if (pc == null) listener.onFailed("Could not create WebRTC connection")
         }
+        // Without this, a network that lets TCP through but blocks UDP between devices only fails
+        // after WebRTC's own ICE timeout (about 30 s), with a vague message.
+        scope.launch {
+            delay(NEGOTIATION_TIMEOUT_MS)
+            if (!connected) {
+                listener.onFailed("Video could not start. This Wi-Fi may block devices from talking to each other directly.")
+            }
+        }
         scope.launch {
             while (isActive) {
                 delay(400)
                 val p = pc ?: continue
                 p.getStats { report ->
-                    val level = report.statsMap.values
-                        .firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" }
+                    val inbound = report.statsMap.values.filter { it.type == "inbound-rtp" }
+                    val level = inbound.firstOrNull { it.members["kind"] == "audio" }
                         ?.members?.get("audioLevel") as? Number
                     if (level != null) listener.onAudioLevel(level.toFloat())
+                    val frames = (inbound.firstOrNull { it.members["kind"] == "video" }
+                        ?.members?.get("framesDecoded") as? Number)?.toLong()
+                    if (frames != null) scope.launch { checkFrames(frames) }
                 }
             }
+        }
+    }
+
+    /** Flags frozen video: connected, frames were flowing, and none decoded for [STALL_MS]. */
+    private fun checkFrames(frames: Long) {
+        val now = System.currentTimeMillis()
+        if (frames != lastFramesDecoded) {
+            val wasFlowing = lastFramesDecoded >= 0
+            lastFramesDecoded = frames
+            lastFrameProgressAt = now
+            if (stalled && wasFlowing) {
+                stalled = false
+                listener.onVideoStalled(false)
+            }
+            return
+        }
+        if (!stalled && connected && frames > 0 && now - lastFrameProgressAt > STALL_MS) {
+            stalled = true
+            listener.onVideoStalled(true)
         }
     }
 
@@ -95,6 +133,7 @@ class ViewerSession(
             PeerConnection.IceConnectionState.CONNECTED,
             PeerConnection.IceConnectionState.COMPLETED -> {
                 disconnectJob?.cancel()
+                connected = true
                 listener.onConnected()
             }
             PeerConnection.IceConnectionState.DISCONNECTED -> {
@@ -159,5 +198,7 @@ class ViewerSession(
 
     private companion object {
         const val TAG = "BabyCamViewer"
+        const val NEGOTIATION_TIMEOUT_MS = 15_000L
+        const val STALL_MS = 5_000L
     }
 }

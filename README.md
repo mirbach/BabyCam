@@ -28,7 +28,9 @@ You can lock either phone and the stream keeps going: the camera keeps streaming
 | LAN only | No STUN/TURN servers, so only host candidates are used. Cellular and VPN adapters are ignored. Every ICE candidate and the QR address must be a private or link-local IP. The signaling server rejects non-LAN clients. |
 | Signaling | WebSocket server on the camera (Java-WebSocket), port 47820 by default |
 | Pairing | The QR code holds `{camera id, name, ip, port, 32-byte one-time secret}`. The phones run a mutual HMAC challenge/response, so the secret never goes over the network. Both phones then derive a long-term key with HKDF. The camera rotates the secret after each pairing. |
-| Reconnect | The camera advertises `_babycam._tcp` over mDNS (NSD). The viewer tries the last known address first, then looks it up with NSD. |
+| Reconnect | The camera advertises `_babycam._tcp` over mDNS (NSD) and re-announces it when its network changes. The viewer tries the last known address (or the QR address) first, then looks the camera up with NSD. It retries at once when Wi-Fi comes back. |
+| Wi-Fi without internet | The viewer opens its signaling connection on the Wi-Fi network itself, so it still works when the router has no internet and Android prefers mobile data. |
+| Alerts | If the viewer cannot reach the camera, or the picture freezes, for 30 seconds, it posts a sounding "Monitor alerts" notification. The camera also tells the viewer when its camera or microphone is taken by another app or a call. |
 | Integrity | Every signaling message after authentication is HMAC-signed and has a sequence number. This ties the WebRTC DTLS fingerprints to the paired devices and blocks a man-in-the-middle on the LAN. |
 | Key storage | Pairing keys are encrypted at rest with an AES-GCM key held in the Android Keystore. |
 | Background | Foreground services: `camera|microphone` on the camera phone, `mediaPlayback` on the viewer. Both hold a wake lock and a Wi-Fi lock. |
@@ -47,6 +49,7 @@ app/src/main/java/com/babycam/
 
 ## Troubleshooting
 
+- **"Video could not start"**: signaling works but the video connection does not. The network probably blocks devices from talking to each other directly (common on guest Wi-Fi).
 - **"Camera not reachable"**: the phones must be on the same network. Some guest or public Wi-Fi networks isolate clients from each other, which blocks the connection.
 - **"QR code is outdated"**: each code works for one pairing only. Scan the code the camera is showing now.
 - **"Camera does not know this phone"**: the viewer was unpaired on the camera. Pair again.

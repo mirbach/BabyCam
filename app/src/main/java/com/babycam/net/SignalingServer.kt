@@ -22,13 +22,18 @@ class ViewerConnection internal constructor(
         private set
     @Volatile var onSignal: ((Msg) -> Unit)? = null
 
-    private var channel: SecureChannel? = null
+    @Volatile private var channel: SecureChannel? = null
     private var stage = 0
+    private val sendLock = Any()
 
-    /** Sends an authenticated signaling message to this viewer. */
+    /**
+     * Sends an authenticated signaling message to this viewer.
+     * Sealing and sending happen under one lock: messages come from several threads (WebRTC callbacks,
+     * the streamer, the service) and the receiver drops any sequence number that arrives out of order.
+     */
     fun send(m: Msg) {
         val ch = channel ?: return
-        runCatching { ws.send(ch.seal(m.encode())) }
+        synchronized(sendLock) { runCatching { ws.send(ch.seal(m.encode())) } }
     }
 
     fun close() = runCatching { ws.close() }
@@ -89,7 +94,7 @@ class CameraServer(port: Int, private val cb: Callbacks) : WebSocketServer(InetS
 
     init {
         isReuseAddr = true
-        connectionLostTimeout = 10
+        connectionLostTimeout = 30
     }
 
     override fun onStart() {

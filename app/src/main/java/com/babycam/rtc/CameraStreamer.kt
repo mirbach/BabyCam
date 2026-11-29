@@ -7,7 +7,9 @@ import com.babycam.net.Msg
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -16,6 +18,7 @@ import org.webrtc.CameraVideoCapturer
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
 import org.webrtc.PeerConnection
+import org.webrtc.RtpParameters
 import org.webrtc.RtpSender
 import org.webrtc.RtpTransceiver
 import org.webrtc.SessionDescription
@@ -28,8 +31,11 @@ import java.util.concurrent.Executors
  * Captures camera + microphone once and sends them to every authenticated viewer
  * (one send-only PeerConnection per viewer). Needs no on-screen preview, so it keeps
  * running with the screen off.
+ *
+ * If the camera is lost (another app takes it, an error, a freeze), capture is restarted with
+ * backoff and [onProblem] reports a short text for the UI; it is called with null once frames flow again.
  */
-class CameraStreamer(ctx: Context) {
+class CameraStreamer(ctx: Context, private val onProblem: (String?) -> Unit = {}) {
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "BabyCamStreamer") }
     private val scope = CoroutineScope(SupervisorJob() + executor.asCoroutineDispatcher())
     private val factory = Rtc.factory
@@ -48,14 +54,33 @@ class CameraStreamer(ctx: Context) {
 
     private val peers = HashMap<String, Peer>() // only touched on [executor]
 
+    // Capture recovery state, only touched on [executor].
+    @Volatile private var closing = false
+    private var restartJob: Job? = null
+    private var restartDelayMs = RESTART_MIN_MS
+
+    private val cameraEvents = object : CameraVideoCapturer.CameraEventsHandler {
+        override fun onCameraError(error: String?) = scheduleRestart("Camera error – restarting the camera")
+        override fun onCameraDisconnected() = scheduleRestart("The camera is in use by another app – waiting for it")
+        override fun onCameraFreezed(error: String?) = scheduleRestart("Camera stopped sending pictures – restarting it")
+        override fun onCameraOpening(cameraName: String?) {}
+        override fun onFirstFrameAvailable() {
+            scope.launch {
+                restartDelayMs = RESTART_MIN_MS
+                onProblem(null)
+            }
+        }
+        override fun onCameraClosed() {}
+    }
+
     init {
         val enumerator = Camera2Enumerator(ctx)
         val names = enumerator.deviceNames
         val name = names.firstOrNull { enumerator.isBackFacing(it) } ?: names.firstOrNull()
             ?: throw IllegalStateException("No camera found on this device")
-        capturer = enumerator.createCapturer(name, null)
+        capturer = enumerator.createCapturer(name, cameraEvents)
         capturer.initialize(surfaceHelper, ctx.applicationContext, videoSource.capturerObserver)
-        capturer.startCapture(1280, 720, 30)
+        capturer.startCapture(WIDTH, HEIGHT, FPS)
         videoTrack = factory.createVideoTrack("babycam-video", videoSource)
 
         val audioConstraints = MediaConstraints().apply {
@@ -84,7 +109,7 @@ class CameraStreamer(ctx: Context) {
             try {
                 val init = { RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, listOf(STREAM_ID)) }
                 val video = pc.addTransceiver(videoTrack, init())
-                video.sender.limitBitrate(2_500_000)
+                video.sender.tuneForMonitoring()
                 pc.addTransceiver(audioTrack, init())
                 val offer = pc.awaitCreateOffer()
                 pc.awaitSetLocal(offer)
@@ -122,12 +147,32 @@ class CameraStreamer(ctx: Context) {
         scope.launch { peers.remove(viewerId)?.pc?.dispose() }
     }
 
+    /** Restarts capture after a camera problem, with backoff (2 s doubling to 30 s). */
+    private fun scheduleRestart(problem: String) {
+        scope.launch {
+            if (closing) return@launch
+            onProblem(problem)
+            if (restartJob?.isActive == true) return@launch
+            restartJob = scope.launch {
+                delay(restartDelayMs)
+                restartDelayMs = (restartDelayMs * 2).coerceAtMost(RESTART_MAX_MS)
+                if (closing) return@launch
+                Log.i(TAG, "restarting capture")
+                runCatching { capturer.stopCapture() }
+                runCatching { capturer.startCapture(WIDTH, HEIGHT, FPS) }
+                    .onFailure { scheduleRestart("Could not restart the camera – retrying") }
+            }
+        }
+    }
+
     fun switchCamera() {
         capturer.switchCamera(null)
     }
 
     fun close() {
+        closing = true
         scope.launch {
+            restartJob?.cancel()
             peers.values.forEach { runCatching { it.pc.dispose() } }
             peers.clear()
             runCatching { capturer.stopCapture() }
@@ -143,10 +188,18 @@ class CameraStreamer(ctx: Context) {
         }
     }
 
-    private fun RtpSender.limitBitrate(bps: Int) {
+    /**
+     * A sleeping baby barely moves: 15 fps at a capped bitrate looks the same and keeps the phone
+     * much cooler overnight. Under bandwidth pressure, drop frames rather than resolution.
+     */
+    private fun RtpSender.tuneForMonitoring() {
         runCatching {
             val p = parameters
-            p.encodings.forEach { it.maxBitrateBps = bps }
+            p.encodings.forEach {
+                it.maxBitrateBps = MAX_BITRATE_BPS
+                it.maxFramerate = FPS
+            }
+            p.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION
             setParameters(p)
         }
     }
@@ -154,5 +207,11 @@ class CameraStreamer(ctx: Context) {
     private companion object {
         const val TAG = "BabyCamStreamer"
         const val STREAM_ID = "babycam"
+        const val WIDTH = 1280
+        const val HEIGHT = 720
+        const val FPS = 15
+        const val MAX_BITRATE_BPS = 1_200_000
+        const val RESTART_MIN_MS = 2_000L
+        const val RESTART_MAX_MS = 30_000L
     }
 }

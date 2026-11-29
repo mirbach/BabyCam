@@ -69,6 +69,26 @@ class HandshakeTest {
     }
 
     @Test
+    fun differentCameraAnswersWrongCamera() {
+        // The viewer's remembered address now belongs to another camera.
+        val viewer = ViewerHandshake(viewerId, "x", "0123456789ab", Crypto.random(32), pairing = false)
+        val r = camera { _, _ -> secret }.onHello(viewer.hello())
+        assertEquals(Msg.ERR_WRONG_CAMERA, (r as CameraHandshake.HelloResult.Reject).reason)
+    }
+
+    @Test
+    fun outOfOrderMessageIsDropped() {
+        // Why senders must seal and send under one lock: a later sequence number makes an earlier one invalid.
+        val key = Crypto.random(32)
+        val server = SecureChannel(key, isServer = true)
+        val client = SecureChannel(key, isServer = false)
+        val first = server.seal("answer")
+        val second = server.seal("ice")
+        assertEquals("ice", client.open(second))
+        assertNull(client.open(first))
+    }
+
+    @Test
     fun replayedAuthRejected() {
         val keyFor: (String, Boolean) -> ByteArray? = { _, _ -> secret }
         val viewer = ViewerHandshake(viewerId, "x", camId, secret, pairing = true)

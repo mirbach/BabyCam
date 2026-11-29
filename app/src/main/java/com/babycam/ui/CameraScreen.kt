@@ -218,12 +218,13 @@ private fun StatusLine(st: CameraStreamService.State) {
     val (text, dot) = when {
         st.error != null -> st.error to c.error
         !st.running -> "Starting camera…" to c.onSurfaceVariant
+        st.problem != null -> st.problem to c.error
         st.viewers.isEmpty() -> "Camera on, waiting for a viewer" to c.onSurfaceVariant
         else -> "Streaming to ${st.viewers.joinToString()}" to c.primary
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(10.dp).background(dot, CircleShape))
-        Text(text, style = MaterialTheme.typography.titleMedium, color = if (st.error != null) c.error else c.onSurface)
+        Text(text, style = MaterialTheme.typography.titleMedium, color = if (st.error != null || st.problem != null) c.error else c.onSurface)
     }
 }
 

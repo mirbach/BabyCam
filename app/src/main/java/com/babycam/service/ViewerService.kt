@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import com.babycam.net.Discovery
 import com.babycam.net.Msg
@@ -24,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,11 +33,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 /**
  * Viewer role. Foreground service (mediaPlayback) so sound keeps playing with the phone locked.
  * Connects to a camera, authenticates, receives the WebRTC stream and reconnects automatically.
+ * Sounds an alert when the camera has been unreachable or the picture frozen for a while.
  */
 class ViewerService : Service() {
 
@@ -52,14 +56,27 @@ class ViewerService : Service() {
         /** Camera phone battery in percent; null until the camera reports it (older cameras never do). */
         val cameraBattery: Int? = null,
         val cameraCharging: Boolean = false,
+        /** Connected, but no new video frames for a few seconds. */
+        val videoStalled: Boolean = false,
+        /** A problem the camera phone reported, e.g. its microphone is taken by a call. */
+        val cameraProblem: String? = null,
     )
 
     companion object {
         private const val TAG = "BabyCamViewerSvc"
         private const val NOTIF_ID = 2
+        private const val ALERT_ID = 3
+        private const val PROBLEM_ALERT_ID = 4
         private const val ACTION_STOP = "com.babycam.action.STOP_VIEWER"
         private const val EXTRA_CAMERA_ID = "camera_id"
         private const val EXTRA_PAIR = "pair_payload"
+
+        private const val OPEN_TIMEOUT_MS = 3000L
+        private const val SEARCH_TIMEOUT_MS = 5000L
+        private const val MAX_BACKOFF_MS = 15_000L
+        private const val MAX_BACKOFF_NO_WIFI_MS = 30_000L
+        /** How long the monitor may be down (or the picture frozen) before the alert sounds. */
+        private const val ALERT_AFTER_MS = 30_000L
 
         private val _state = MutableStateFlow(State())
         val state: StateFlow<State> = _state.asStateFlow()
@@ -95,17 +112,41 @@ class ViewerService : Service() {
 
     private class FatalError(message: String) : Exception(message)
 
+    /** A different BabyCam camera answered at this address, so the address is stale. */
+    private class WrongCamera : Exception("A different camera answered at the old address")
+
     private class Target(val cameraId: String, var payload: PairingPayload?)
+
+    private class Connected(val client: SignalingClient, val address: Pair<String, Int>, val res: ViewerHandshake.Result)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
+    private var watchdog: Job? = null
     private val locks by lazy { StreamLocks(this, "BabyCam:viewer") }
+
+    /** Wakes the retry loop early when Wi-Fi comes back. */
+    private val retryNow = Channel<Unit>(Channel.CONFLATED)
+    private val network by lazy {
+        LanNetworkWatcher(this) {
+            if (instance != null && _state.value.status != Status.STREAMING) retryNow.trySend(Unit)
+        }
+    }
 
     @Volatile
     private var session: ViewerSession? = null
 
     @Volatile
     private var streamedThisRound = false
+
+    /** Why the last stream ended, shown while retrying (e.g. the network blocks direct connections). */
+    @Volatile
+    private var lastFailure: String? = null
+
+    // Alert bookkeeping, only touched on the main thread.
+    private var everStreamed = false
+    private var troubleSince = 0L
+    private var alertShown = false
+    private var alertedProblem: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -136,12 +177,17 @@ class ViewerService : Service() {
         instance = this
         Rtc.init(applicationContext)
         locks.acquire()
+        network.start()
         _state.update {
             it.copy(
                 active = true, cameraId = target.cameraId, status = Status.CONNECTING, message = null,
                 cameraName = PairingStore.camera(target.cameraId)?.name ?: target.payload?.name,
+                videoStalled = false, cameraProblem = null,
             )
         }
+        everStreamed = false
+        clearAlerts()
+        startWatchdog()
         startLoop(target)
         return START_NOT_STICKY
     }
@@ -152,6 +198,7 @@ class ViewerService : Service() {
             var backoff = 1000L
             while (isActive) {
                 streamedThisRound = false
+                lastFailure = null
                 try {
                     runOnce(target)
                 } catch (e: CancellationException) {
@@ -164,10 +211,56 @@ class ViewerService : Service() {
                     _state.update { it.copy(message = e.message) }
                 }
                 if (streamedThisRound) backoff = 1000L
-                setStatus(Status.RECONNECTING, "Camera unavailable – retrying in ${backoff / 1000}s")
-                delay(backoff)
-                backoff = (backoff * 2).coerceAtMost(15_000L)
+                val wifi = network.hasLan
+                val retryIn = "retrying in ${backoff / 1000}s"
+                setStatus(
+                    Status.RECONNECTING,
+                    when {
+                        !wifi -> "Waiting for Wi-Fi…"
+                        lastFailure != null -> "${lastFailure!!.trimEnd('.')} – $retryIn"
+                        else -> "Camera unavailable – $retryIn"
+                    },
+                )
+                // Sleep for the backoff, but retry at once when a Wi-Fi network appears or changes.
+                while (retryNow.tryReceive().isSuccess) Unit
+                withTimeoutOrNull(backoff) { retryNow.receive() }
+                backoff = (backoff * 2).coerceAtMost(if (wifi) MAX_BACKOFF_MS else MAX_BACKOFF_NO_WIFI_MS)
             }
+        }
+    }
+
+    /**
+     * Opens the signaling socket to [address] and runs the handshake.
+     * Returns null when nothing answers there, or when a different camera answers (stale address).
+     */
+    private suspend fun tryAddress(address: Pair<String, Int>, target: Target, key: ByteArray, pairing: Boolean): Connected? {
+        setStatus(Status.CONNECTING, null)
+        val client = SignalingClient(address.first, address.second, network.current?.socketFactory)
+        if (!client.open(OPEN_TIMEOUT_MS)) return null
+        try {
+            setStatus(Status.AUTHENTICATING, null)
+            val hs = ViewerHandshake(PairingStore.deviceId, PairingStore.deviceName, target.cameraId, key, pairing)
+            client.sendSafe(hs.hello().encode())
+            val challenge = client.receiveMsg()
+            if (challenge.t == Msg.ERR) {
+                if (challenge.reason == Msg.ERR_WRONG_CAMERA) throw WrongCamera()
+                throw FatalError(errorText(challenge.reason, pairing))
+            }
+            val res = hs.onChallenge(challenge) ?: throw FatalError(
+                if (pairing) "Pairing failed: this QR code is outdated. Scan the code currently shown on the camera."
+                else "The camera could not prove its identity. Unpair and pair it again."
+            )
+            client.sendSafe(res.auth.encode())
+            val ok = client.receiveMsg()
+            if (ok.t != Msg.OK) throw FatalError(errorText(ok.reason, pairing))
+            return Connected(client, address, res)
+        } catch (e: WrongCamera) {
+            Log.i(TAG, "${address.first}:${address.second} is a different camera now")
+            runCatching { client.close() }
+            return null
+        } catch (e: Throwable) {
+            runCatching { client.close() }
+            throw e
         }
     }
 
@@ -186,62 +279,57 @@ class ViewerService : Service() {
             if (peer.ip != null && peer.port != null) addresses += peer.ip to peer.port
         }
 
-        setStatus(Status.CONNECTING, null)
-        var ws: SignalingClient? = null
-        var addr: Pair<String, Int>? = null
+        var conn: Connected? = null
         for (a in addresses) {
-            val c = SignalingClient(a.first, a.second)
-            if (c.open(3000)) { ws = c; addr = a; break }
+            conn = tryAddress(a, target, key, pairing != null)
+            if (conn != null) break
         }
-        if (ws == null && pairing == null) {
+        if (conn == null) {
+            // Also when pairing: the QR address can be wrong if the camera has several networks.
             setStatus(Status.SEARCHING, "Looking for the camera on your network…")
-            Discovery.find(this, target.cameraId, 5000)?.let { a ->
-                val c = SignalingClient(a.first, a.second)
-                if (c.open(3000)) { ws = c; addr = a }
-            }
+            val found = Discovery.find(this, target.cameraId, SEARCH_TIMEOUT_MS)
+            if (found != null) conn = tryAddress(found, target, key, pairing != null)
         }
-        val client = ws ?: throw IOException("Camera not reachable. Is it running and on the same Wi-Fi?")
-        val address = addr!!
+        val c = conn ?: throw IOException("Camera not reachable. Is it running and on the same Wi-Fi?")
+        val client = c.client
+        val res = c.res
 
         var viewerSession: ViewerSession? = null
         try {
-            setStatus(Status.AUTHENTICATING, null)
-            val hs = ViewerHandshake(PairingStore.deviceId, PairingStore.deviceName, target.cameraId, key, pairing != null)
-            client.sendSafe(hs.hello().encode())
-            val challenge = client.receiveMsg()
-            if (challenge.t == Msg.ERR) throw FatalError(errorText(challenge.reason, pairing != null))
-            val res = hs.onChallenge(challenge) ?: throw FatalError(
-                if (pairing != null) "Pairing failed: this QR code is outdated. Scan the code currently shown on the camera."
-                else "The camera could not prove its identity. Unpair and pair it again."
-            )
-            client.sendSafe(res.auth.encode())
-            val ok = client.receiveMsg()
-            if (ok.t != Msg.OK) throw FatalError(errorText(ok.reason, pairing != null))
-
             if (pairing != null) {
-                PairingStore.upsertCamera(Peer(target.cameraId, res.cameraName, Crypto.b64(res.longKey), address.first, address.second))
+                PairingStore.upsertCamera(Peer(target.cameraId, res.cameraName, Crypto.b64(res.longKey), c.address.first, c.address.second))
                 target.payload = null // later reconnects use the stored key
             } else {
-                PairingStore.updateCameraAddress(target.cameraId, address.first, address.second, res.cameraName)
+                PairingStore.updateCameraAddress(target.cameraId, c.address.first, c.address.second, res.cameraName)
             }
             _state.update { it.copy(cameraName = res.cameraName) }
             setStatus(Status.NEGOTIATING, null)
 
             val channel = res.channel
+            // Seal and send under one lock: answer and ICE candidates come from different threads, and
+            // the camera drops any sequence number that arrives out of order.
+            val sendLock = Any()
             viewerSession = ViewerSession(
                 sink = videoSink,
-                send = { m -> client.sendSafe(channel.seal(m.encode())) },
+                send = { m -> synchronized(sendLock) { client.sendSafe(channel.seal(m.encode())) } },
                 listener = object : ViewerSession.Listener {
                     override fun onConnected() {
                         streamedThisRound = true
-                        setStatus(Status.STREAMING, null)
+                        scope.launch {
+                            everStreamed = true
+                            setStatus(Status.STREAMING, null)
+                        }
                     }
                     override fun onFailed(reason: String) {
+                        lastFailure = reason
                         _state.update { it.copy(message = reason) }
                         runCatching { client.close() }
                     }
                     override fun onAudioLevel(level: Float) {
                         _state.update { it.copy(audioLevel = level) }
+                    }
+                    override fun onVideoStalled(stalled: Boolean) {
+                        _state.update { it.copy(videoStalled = stalled) }
                     }
                 },
                 initiallyMuted = _state.value.muted,
@@ -251,20 +339,24 @@ class ViewerService : Service() {
             for (raw in client.incoming) {
                 val body = channel.open(raw) ?: throw IOException("Rejected unauthenticated message")
                 val m = Msg.decode(body) ?: continue
-                if (m.t == Msg.BYE) break
-                if (m.t == Msg.BATTERY) {
-                    val level = m.lvl ?: continue
-                    _state.update { it.copy(cameraBattery = level.coerceIn(0, 100), cameraCharging = m.chg == true) }
-                    continue
+                when (m.t) {
+                    Msg.BYE -> break
+                    Msg.BATTERY -> {
+                        val level = m.lvl ?: continue
+                        _state.update { it.copy(cameraBattery = level.coerceIn(0, 100), cameraCharging = m.chg == true) }
+                    }
+                    Msg.CAM_STATUS -> _state.update { it.copy(cameraProblem = m.reason?.take(120)) }
+                    else -> viewerSession.onSignal(m)
                 }
-                viewerSession.onSignal(m)
             }
         } finally {
             session = null
             viewerSession?.close()
             runCatching { client.close() }
             // Don't show a stale battery level while reconnecting.
-            _state.update { it.copy(audioLevel = 0f, cameraBattery = null, cameraCharging = false) }
+            _state.update {
+                it.copy(audioLevel = 0f, cameraBattery = null, cameraCharging = false, videoStalled = false, cameraProblem = null)
+            }
         }
     }
 
@@ -272,6 +364,58 @@ class ViewerService : Service() {
         Msg.ERR_UNKNOWN -> "The camera does not know this phone any more. Pair it again by scanning its QR code."
         Msg.ERR_AUTH -> if (pairing) "Pairing failed: this QR code is outdated. Scan the current code." else "Authentication failed. Pair the camera again."
         else -> "The camera refused the connection (${reason ?: "unknown"})."
+    }
+
+    // ---- Alerts ----
+
+    private fun startWatchdog() {
+        watchdog?.cancel()
+        troubleSince = 0L
+        watchdog = scope.launch {
+            while (isActive) {
+                checkAlerts()
+                delay(2000)
+            }
+        }
+    }
+
+    /** Sounds an alert once the monitor has been down or frozen for [ALERT_AFTER_MS]; clears it on recovery. */
+    private fun checkAlerts() {
+        val st = _state.value
+        val name = st.cameraName ?: "the camera"
+        val trouble = st.status != Status.STREAMING || st.videoStalled
+        val now = SystemClock.elapsedRealtime()
+        if (!trouble || !everStreamed) {
+            troubleSince = 0L
+            if (alertShown) {
+                Notifications.cancel(this, ALERT_ID)
+                alertShown = false
+            }
+        } else {
+            if (troubleSince == 0L) troubleSince = now
+            if (!alertShown && now - troubleSince >= ALERT_AFTER_MS) {
+                alertShown = true
+                Notifications.alert(
+                    this, ALERT_ID,
+                    if (st.videoStalled && st.status == Status.STREAMING) "BabyCam picture has frozen" else "BabyCam lost the camera",
+                    if (st.videoStalled && st.status == Status.STREAMING) "No new picture from $name for 30 seconds. Check the camera phone."
+                    else "Cannot reach $name for 30 seconds. Still trying to reconnect. Check the camera phone and Wi-Fi.",
+                )
+            }
+        }
+        val problem = st.cameraProblem
+        if (problem != alertedProblem) {
+            alertedProblem = problem
+            if (problem != null) Notifications.alert(this, PROBLEM_ALERT_ID, "BabyCam camera problem", "$name: $problem")
+            else Notifications.cancel(this, PROBLEM_ALERT_ID)
+        }
+    }
+
+    private fun clearAlerts() {
+        alertShown = false
+        alertedProblem = null
+        Notifications.cancel(this, ALERT_ID)
+        Notifications.cancel(this, PROBLEM_ALERT_ID)
     }
 
     private fun setStatus(s: Status, message: String?) {
@@ -285,6 +429,9 @@ class ViewerService : Service() {
     }
 
     private fun fatal(message: String) {
+        // The monitor was working and now has stopped for good: that must not be silent.
+        if (everStreamed) Notifications.alert(this, ALERT_ID, "BabyCam stopped watching", message)
+        everStreamed = false
         _state.update { it.copy(active = false, status = Status.ERROR, message = message, audioLevel = 0f) }
         stopSelf()
     }
@@ -299,10 +446,14 @@ class ViewerService : Service() {
     override fun onDestroy() {
         instance = null
         job?.cancel()
+        watchdog?.cancel()
         scope.cancel()
+        network.stop()
         session?.close()
         session = null
         locks.release()
+        // Stopped on purpose (or after a fatal alert was posted): drop the "lost camera" alert.
+        if (_state.value.status != Status.ERROR) clearAlerts() else Notifications.cancel(this, PROBLEM_ALERT_ID)
         _state.update {
             if (it.status == Status.ERROR) it.copy(active = false)
             else it.copy(active = false, status = Status.IDLE, message = null, audioLevel = 0f)

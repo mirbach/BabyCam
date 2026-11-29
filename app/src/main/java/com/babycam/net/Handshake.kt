@@ -74,10 +74,11 @@ class CameraHandshake(
         val vid = m.id
         val viewerNonce = m.nonce
         if (m.t != Msg.HELLO || vid == null || !Ids.valid(vid) ||
-            viewerNonce == null || !validNonce(viewerNonce) || m.to != myId
+            viewerNonce == null || !validNonce(viewerNonce)
         ) {
             return HelloResult.Reject(Msg.ERR_PROTOCOL)
         }
+        if (m.to != myId) return HelloResult.Reject(Msg.ERR_WRONG_CAMERA)
         val isPair = when (m.mode) {
             Msg.MODE_PAIR -> true
             Msg.MODE_AUTH -> false
