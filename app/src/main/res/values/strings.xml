@@ -176,4 +176,21 @@
     <string name="rtc_lost">Connection to camera lost</string>
     <string name="rtc_failed">Connection to camera failed</string>
     <string name="rtc_negotiation_failed">Negotiation failed</string>
+    <!-- Pairing approval and the camera's lock-screen notification -->
+    <string name="channel_camera">Camera is on</string>
+    <string name="channel_camera_desc">Shown, also on the lock screen, while this phone is the camera</string>
+    <string name="notif_new_viewer_title">New viewer paired</string>
+    <string name="notif_new_viewer_text">%1$s can now watch this camera. If that was not you, remove it under Paired viewers.</string>
+    <string name="camera_notifications_off">Notifications are off for BabyCam, so nobody near this phone can see that the camera is on.</string>
+    <string name="camera_notifications_settings">Turn on notifications</string>
+    <string name="pair_code_expired">This code is no longer valid. A code works for 3 minutes and pairs one phone.</string>
+    <string name="pair_new_code">Show a new code</string>
+    <string name="pair_code_valid_for">Code valid for %1$s</string>
+    <string name="approve_title">Allow %1$s to watch?</string>
+    <string name="approve_text">A phone scanned the pairing code. Only allow it if it is yours or belongs to someone you trust, and it shows this code:</string>
+    <string name="approve_allow">Allow</string>
+    <string name="approve_deny">Don’t allow</string>
+    <string name="status_approval">Tap Allow on the camera phone. It shows this code too:</string>
+    <string name="viewer_pairing_closed">The camera is not showing its pairing code right now. On the camera phone tap Show pairing code, then scan the new code.</string>
+    <string name="viewer_pairing_denied">The camera phone did not allow this phone.</string>
 </resources>

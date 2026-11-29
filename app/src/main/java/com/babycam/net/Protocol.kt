@@ -52,6 +52,10 @@ data class Msg(
         const val ERR_AUTH = "auth_failed"
         /** A different camera answered: the viewer's remembered address is stale. */
         const val ERR_WRONG_CAMERA = "wrong_camera"
+        /** The camera is not showing its pairing code right now (or is busy with another pairing). */
+        const val ERR_PAIRING_CLOSED = "pairing_closed"
+        /** The person at the camera phone declined the pairing, or did not answer in time. */
+        const val ERR_DENIED = "denied"
 
         fun decode(raw: String): Msg? = runCatching { WireJson.decodeFromString(serializer(), raw) }.getOrNull()
     }

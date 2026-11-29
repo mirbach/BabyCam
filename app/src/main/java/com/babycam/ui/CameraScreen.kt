@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
@@ -28,16 +29,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,14 +55,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.babycam.R
 import com.babycam.pairing.PairingStore
 import com.babycam.pairing.QrCode
 import com.babycam.service.CameraStreamService
+import com.babycam.service.Notifications
 import com.babycam.service.VpnWatcher
+import kotlinx.coroutines.delay
 
 @Composable
 fun CameraScreen(onBack: () -> Unit) {
@@ -93,7 +102,7 @@ private fun CameraContent(onStopped: () -> Unit) {
     val st by CameraStreamService.state.collectAsStateWithLifecycle()
     val pairedViewers by PairingStore.viewers.collectAsStateWithLifecycle()
     var dimmed by rememberSaveable { mutableStateOf(false) }
-    var showQr by rememberSaveable { mutableStateOf(CameraPrefs.showQr(ctx)) }
+    var showQr by rememberSaveable { mutableStateOf(CameraPrefs.showQr(ctx) ?: PairingStore.viewers.value.isEmpty()) }
 
     LaunchedEffect(Unit) {
         if (!CameraStreamService.state.value.running) CameraStreamService.start(ctx)
@@ -145,6 +154,8 @@ private fun CameraContent(onStopped: () -> Unit) {
                 }
             }
 
+            NotificationsOffHint()
+
             if (st.running) PairCard(st, showQr, onShowQr = { showQr = it; CameraPrefs.setShowQr(ctx, it) })
 
             if (pairedViewers.isNotEmpty()) {
@@ -188,12 +199,83 @@ private fun CameraContent(onStopped: () -> Unit) {
 
         if (dimmed) DimOverlay(onWake = { dimmed = false })
     }
+
+    st.approval?.let { ApprovalDialog(it) }
 }
 
+/** A phone scanned the code: the person at the camera decides whether it may watch. */
+@Composable
+private fun ApprovalDialog(a: CameraStreamService.Approval) {
+    val c = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        containerColor = c.surfaceContainerHigh,
+        title = { Text(stringResource(R.string.approve_title, a.viewerName)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.approve_text))
+                Text(
+                    a.code,
+                    style = MaterialTheme.typography.displayMedium.copy(textDirection = TextDirection.Ltr),
+                    color = c.primary,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { CameraStreamService.answerPairing(a.key, allow = true) }) {
+                Text(stringResource(R.string.approve_allow))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { CameraStreamService.answerPairing(a.key, allow = false) }) {
+                Text(stringResource(R.string.approve_deny), color = c.error)
+            }
+        },
+    )
+}
+
+/** Without notifications nobody near the phone can see that the camera is on, so say so. */
+@Composable
+private fun NotificationsOffHint() {
+    val ctx = LocalContext.current
+    val c = MaterialTheme.colorScheme
+    var on by remember { mutableStateOf(Notifications.cameraNotificationsOn(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { on = Notifications.cameraNotificationsOn(ctx) }
+    if (on) return
+    Column(
+        Modifier.fillMaxWidth().background(c.errorContainer.copy(alpha = 0.35f), MaterialTheme.shapes.large).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(stringResource(R.string.camera_notifications_off), style = MaterialTheme.typography.bodyMedium, color = c.error)
+        LineButton(
+            stringResource(R.string.camera_notifications_settings),
+            onClick = {
+                ctx.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * The pairing code. It only works while it is on screen, for [CameraStreamService.PAIRING_WINDOW_MS]
+ * at most, and is replaced after every pairing, so a code seen or photographed once is useless later.
+ */
 @Composable
 private fun PairCard(st: CameraStreamService.State, showQr: Boolean, onShowQr: (Boolean) -> Unit) {
     val c = MaterialTheme.colorScheme
     val payload = st.payload
+    // Bumped by "Show a new code" to open pairing again after it expired or was used.
+    var generation by rememberSaveable { mutableIntStateOf(0) }
+    LifecycleResumeEffect(showQr, generation) {
+        if (showQr) CameraStreamService.openPairing()
+        onPauseOrDispose { CameraStreamService.closePairing() }
+    }
     Column(
         Modifier.fillMaxWidth().background(c.surfaceContainerHigh, MaterialTheme.shapes.large).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -201,13 +283,25 @@ private fun PairCard(st: CameraStreamService.State, showQr: Boolean, onShowQr: (
     ) {
         Text(stringResource(R.string.pair_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth())
         when {
+            !showQr -> LineButton(stringResource(R.string.pair_show_code), { onShowQr(true) }, Modifier.fillMaxWidth())
+            !st.pairingOpen -> {
+                Text(
+                    stringResource(R.string.pair_code_expired),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LineButton(stringResource(R.string.pair_new_code), { generation++ }, Modifier.fillMaxWidth())
+                LineButton(stringResource(R.string.pair_hide_code), { onShowQr(false) })
+            }
             payload == null -> Text(
                 stringResource(R.string.pair_no_wifi),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
             )
-            showQr -> {
+            else -> {
+                SecureWindow()
                 val text = payload.encode()
                 val qr = remember(text) { QrCode.render(text) }
                 Box(Modifier.background(Color.White, RoundedCornerShape(24.dp)).padding(14.dp)) {
@@ -219,6 +313,17 @@ private fun PairCard(st: CameraStreamService.State, showQr: Boolean, onShowQr: (
                     color = c.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+                val left by produceState(remainingSeconds(st.pairingUntil), st.pairingUntil) {
+                    while (true) {
+                        value = remainingSeconds(st.pairingUntil)
+                        delay(1000)
+                    }
+                }
+                Text(
+                    stringResource(R.string.pair_code_valid_for, "%d:%02d".format(left / 60, left % 60)),
+                    style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr),
+                    color = c.onSurfaceVariant,
+                )
                 Text(
                     "${payload.ip} · ${payload.port}",
                     // An address reads left to right in every language.
@@ -227,10 +332,12 @@ private fun PairCard(st: CameraStreamService.State, showQr: Boolean, onShowQr: (
                 )
                 LineButton(stringResource(R.string.pair_hide_code), { onShowQr(false) })
             }
-            else -> LineButton(stringResource(R.string.pair_show_code), { onShowQr(true) }, Modifier.fillMaxWidth())
         }
     }
 }
+
+private fun remainingSeconds(until: Long): Long =
+    ((until - SystemClock.elapsedRealtime()) / 1000).coerceAtLeast(0)
 
 @Composable
 private fun StatusLine(st: CameraStreamService.State) {

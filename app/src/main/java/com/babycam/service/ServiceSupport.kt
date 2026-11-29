@@ -20,6 +20,13 @@ import com.babycam.R
 object Notifications {
     const val CHANNEL = "babycam_stream"
     /**
+     * The camera's "camera is on" notification. Default importance, so phones show it on the lock screen
+     * (low-importance notifications count as silent and most phones hide those there), but with no sound
+     * or vibration. Public on the lock screen: anyone near the phone should see that it is streaming.
+     * A channel's importance cannot change after it is created, hence a channel of its own.
+     */
+    const val CHANNEL_CAMERA = "babycam_camera_live"
+    /**
      * High-importance channel for "the monitor is not working". Uses the alarm sound and alarm volume,
      * so it still rings when the phone is on silent or vibrate.
      * A channel's sound cannot change after it is created, hence the new id (the old one is deleted).
@@ -32,6 +39,15 @@ object Notifications {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, L10n.str(R.string.channel_status), NotificationManager.IMPORTANCE_LOW).apply {
                 description = L10n.str(R.string.channel_status_desc)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_CAMERA, L10n.str(R.string.channel_camera), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = L10n.str(R.string.channel_camera_desc)
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
         nm.createNotificationChannel(
@@ -80,24 +96,69 @@ object Notifications {
         runCatching { ctx.getSystemService(NotificationManager::class.java).cancel(id) }
     }
 
-    fun build(ctx: Context, title: String, text: String, stop: PendingIntent): Notification {
-        val open = PendingIntent.getActivity(
-            ctx, 0,
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        return Notification.Builder(ctx, CHANNEL)
+    /** A one-off, silent note on the camera channel, e.g. "a new viewer was paired". */
+    fun info(ctx: Context, id: Int, title: String, text: String) {
+        val n = Notification.Builder(ctx, CHANNEL_CAMERA)
+            .setSmallIcon(R.drawable.ic_stat_babycam)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(openApp(ctx))
+            .setAutoCancel(true)
+            .build()
+        update(ctx, id, n)
+    }
+
+    private fun openApp(ctx: Context) = PendingIntent.getActivity(
+        ctx, 0,
+        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /**
+     * An ongoing foreground-service notification with a Stop button.
+     * [onDismissed] is sent if the user swipes it away (Android 14+ allows that while unlocked), so the
+     * service can post it again. [since] shows a running clock. With [lockedStop] false, Stop asks the user
+     * to unlock first, so nobody can switch the monitor off from the lock screen.
+     */
+    fun build(
+        ctx: Context,
+        title: String,
+        text: String,
+        stop: PendingIntent,
+        channel: String = CHANNEL,
+        since: Long? = null,
+        onDismissed: PendingIntent? = null,
+        lockedStop: Boolean = true,
+    ): Notification {
+        val b = Notification.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_babycam)
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(open)
+            .setContentIntent(openApp(ctx))
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(
-                Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_stop), L10n.str(R.string.notif_stop), stop).build()
+                Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_stop), L10n.str(R.string.notif_stop), stop)
+                    .setAuthenticationRequired(!lockedStop)
+                    .build()
             )
-            .build()
+        if (since != null) b.setWhen(since).setShowWhen(true).setUsesChronometer(true)
+        if (onDismissed != null) b.setDeleteIntent(onDismissed)
+        return b.build()
+    }
+
+    /** False when the user turned off BabyCam's notifications, or the camera channel. */
+    fun cameraNotificationsOn(ctx: Context): Boolean {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return false
+        val ch = nm.getNotificationChannel(CHANNEL_CAMERA) ?: return true
+        return ch.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     fun update(ctx: Context, id: Int, n: Notification) {

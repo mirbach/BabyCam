@@ -4,7 +4,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import org.java_websocket.client.WebSocketClient
-import org.java_websocket.drafts.Draft_6455
 import org.java_websocket.handshake.ServerHandshake
 import java.io.IOException
 import java.net.URI
@@ -16,7 +15,7 @@ import javax.net.SocketFactory
  * when Android keeps cellular as the default network (e.g. the router has no internet).
  */
 class SignalingClient(host: String, port: Int, socketFactory: SocketFactory? = null) :
-    WebSocketClient(URI("ws://${if (host.contains(':')) "[$host]" else host}:$port"), Draft_6455(), null, 3000) {
+    WebSocketClient(URI("ws://${if (host.contains(':')) "[$host]" else host}:$port"), cappedDraft(), null, 3000) {
 
     val opened = CompletableDeferred<Unit>()
     val incoming = Channel<String>(Channel.UNLIMITED)

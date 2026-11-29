@@ -13,6 +13,7 @@ import android.media.AudioRecordingConfiguration
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.babycam.L10n
 import com.babycam.R
@@ -55,12 +56,25 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         val viewers: List<String> = emptyList(),
         /** Camera or microphone trouble while running, e.g. another app took the camera. */
         val problem: String? = null,
-    )
+        /** Until when (elapsedRealtime) the pairing code works; 0 while pairing is closed. */
+        val pairingUntil: Long = 0L,
+        /** A viewer that scanned the code and waits for the person at the camera to allow it. */
+        val approval: Approval? = null,
+    ) {
+        val pairingOpen: Boolean get() = pairingUntil != 0L
+    }
+
+    data class Approval(val key: Int, val viewerName: String, val code: String)
 
     companion object {
         private const val TAG = "BabyCamCamera"
         private const val NOTIF_ID = 1
+        private const val NEW_VIEWER_ID = 5
         private const val ACTION_STOP = "com.babycam.action.STOP_CAMERA"
+        /** Sent when the user swipes the notification away, so it comes straight back. */
+        private const val ACTION_REPOST = "com.babycam.action.REPOST_CAMERA_NOTIFICATION"
+        /** How long a shown pairing code works. */
+        const val PAIRING_WINDOW_MS = 3 * 60_000L
         private const val PREFERRED_PORT = 47820
 
         private val _state = MutableStateFlow(State())
@@ -89,6 +103,23 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         /** Drops a live connection, e.g. after unpairing the viewer. */
         fun disconnectViewer(id: String) {
             instance?.connections?.get(id)?.close()
+        }
+
+        /**
+         * The pairing code is on screen: accept pairings for [PAIRING_WINDOW_MS] with a fresh code.
+         * Call again to restart the window; [closePairing] when the code leaves the screen.
+         */
+        fun openPairing() {
+            instance?.let { svc -> svc.main.post { svc.setPairing(open = true) } }
+        }
+
+        fun closePairing() {
+            instance?.let { svc -> svc.main.post { svc.setPairing(open = false) } }
+        }
+
+        /** Answer to the "allow this viewer?" question for request [key]. */
+        fun answerPairing(key: Int, allow: Boolean) {
+            instance?.let { svc -> svc.main.post { svc.answer(key, allow) } }
         }
     }
 
@@ -129,9 +160,18 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         }
     }
 
-    /** One-time secret in the QR code; rotated after every successful pairing. */
+    /**
+     * One-time secret in the QR code. Only accepted while the code is on screen ([State.pairingUntil]),
+     * and replaced whenever pairing opens or closes, so a code seen once cannot be used later.
+     */
     @Volatile
     private var pairingSecret = Crypto.random(32)
+    private var pairingJob: Job? = null
+    /** The pairing waiting for approval (main thread only). */
+    private var pendingPair: ViewerConnection? = null
+    private var pendingKey = 0
+    /** When the camera started, for the clock in the notification. */
+    private var startedAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -140,7 +180,13 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_REPOST) {
+            // Only meaningful while streaming; never start the camera because of it.
+            if (server != null) publishViewers() else stopSelf()
+            return START_NOT_STICKY
+        }
         if (server != null) return START_NOT_STICKY
+        startedAt = System.currentTimeMillis()
         try {
             startForeground(
                 NOTIF_ID, notification(0),
@@ -196,7 +242,7 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
     private fun refreshPayload() {
         val cur = _state.value
         if (!cur.running) return
-        val ip = LanUtils.lanIpv4()
+        val ip = if (cur.pairingOpen) LanUtils.lanIpv4() else null
         val payload = ip?.let {
             PairingPayload(id = cameraId, name = cameraName, ip = it, port = cur.port, s = Crypto.b64(pairingSecret))
         }
@@ -243,13 +289,69 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
 
     // ---- CameraServer.Callbacks (called on WebSocket threads) ----
 
-    override fun keyFor(viewerId: String, pairing: Boolean): ByteArray? =
-        if (pairing) pairingSecret.copyOf() else PairingStore.viewerKey(viewerId)
+    /** Opens (with a fresh code and a new [PAIRING_WINDOW_MS]) or closes pairing. Main thread. */
+    private fun setPairing(open: Boolean) {
+        if (!_state.value.running) return
+        pairingSecret = Crypto.random(32)
+        pairingJob?.cancel()
+        if (open) {
+            val until = SystemClock.elapsedRealtime() + PAIRING_WINDOW_MS
+            _state.update { it.copy(pairingUntil = until) }
+            pairingJob = scope.launch {
+                delay(PAIRING_WINDOW_MS)
+                setPairing(open = false)
+            }
+        } else {
+            _state.update { it.copy(pairingUntil = 0L) }
+            pendingPair?.deny()
+        }
+        refreshPayload()
+    }
+
+    private fun answer(key: Int, allow: Boolean) {
+        val conn = pendingPair?.takeIf { key == pendingKey } ?: return
+        pendingPair = null
+        _state.update { it.copy(approval = null) }
+        // Either way this code has been used: close pairing, which also makes a new code.
+        if (allow) conn.approve() else conn.deny()
+        setPairing(open = false)
+    }
+
+    override fun keyFor(viewerId: String, pairing: Boolean): ByteArray? = when {
+        !pairing -> PairingStore.viewerKey(viewerId)
+        !_state.value.pairingOpen || _state.value.approval != null -> null
+        else -> pairingSecret.copyOf()
+    }
+
+    override fun onPairRequest(conn: ViewerConnection): Boolean {
+        if (!_state.value.pairingOpen || _state.value.approval != null) return false
+        main.post {
+            if (!_state.value.pairingOpen || pendingPair != null) {
+                conn.deny()
+                return@post
+            }
+            pendingPair = conn
+            pendingKey++
+            _state.update { it.copy(approval = Approval(pendingKey, conn.viewerName, conn.code)) }
+        }
+        return true
+    }
+
+    override fun onPairRequestGone(conn: ViewerConnection) {
+        main.post {
+            if (pendingPair !== conn) return@post
+            pendingPair = null
+            _state.update { it.copy(approval = null) }
+        }
+    }
 
     override fun onPaired(viewerId: String, viewerName: String, longKey: ByteArray) {
         PairingStore.addViewer(viewerId, viewerName, longKey)
-        pairingSecret = Crypto.random(32)
-        scope.launch { refreshPayload() }
+        Notifications.info(
+            this, NEW_VIEWER_ID,
+            L10n.str(R.string.notif_new_viewer_title),
+            L10n.str(R.string.notif_new_viewer_text, viewerName),
+        )
     }
 
     override fun onViewerReady(conn: ViewerConnection) {
@@ -284,6 +386,10 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         Notifications.update(this, NOTIF_ID, notification(names.size))
     }
 
+    /**
+     * Public on the lock screen on purpose, so anyone near the phone can see the camera is on.
+     * It shows only how many viewers watch, never who. Stop asks for an unlock first.
+     */
     private fun notification(viewers: Int) = Notifications.build(
         this,
         L10n.str(R.string.notif_camera_title),
@@ -292,10 +398,19 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         PendingIntent.getService(
             this, 1, Intent(this, CameraStreamService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         ),
+        channel = Notifications.CHANNEL_CAMERA,
+        since = startedAt.takeIf { it > 0 },
+        onDismissed = PendingIntent.getService(
+            this, 2, Intent(this, CameraStreamService::class.java).setAction(ACTION_REPOST), PendingIntent.FLAG_IMMUTABLE
+        ),
+        lockedStop = false,
     )
 
     override fun onDestroy() {
         instance = null
+        pendingPair?.deny()
+        pendingPair = null
+        pairingJob?.cancel()
         scope.cancel()
         if (batteryRegistered) {
             runCatching { unregisterReceiver(batteryReceiver) }

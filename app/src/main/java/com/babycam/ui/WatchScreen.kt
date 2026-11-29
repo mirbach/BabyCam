@@ -49,7 +49,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -77,6 +79,7 @@ fun WatchScreen(onClose: () -> Unit) {
     val st by ViewerService.state.collectAsStateWithLifecycle()
     val vpn by VpnWatcher.active.collectAsStateWithLifecycle()
     BackHandler(onBack = onClose)
+    SecureWindow()
     val streaming = st.status == Status.STREAMING
 
     Box(Modifier.fillMaxSize().background(Nightlight.Video)) {
@@ -102,6 +105,16 @@ fun WatchScreen(onClose: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
                 )
+                val code = st.pairCode
+                if (st.status == Status.APPROVAL && code != null) {
+                    Text(
+                        code,
+                        color = Nightlight.Amber,
+                        // Digits read left to right in every language.
+                        style = MaterialTheme.typography.displayMedium.copy(textDirection = TextDirection.Ltr),
+                        modifier = Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
+                    )
+                }
                 if (st.status == Status.ERROR) {
                     Button(
                         onClick = onClose,
@@ -321,6 +334,7 @@ private fun statusText(st: ViewerService.State): String = when (st.status) {
     Status.CONNECTING -> stringResource(R.string.status_connecting)
     Status.SEARCHING -> st.message ?: stringResource(R.string.status_searching)
     Status.AUTHENTICATING -> stringResource(R.string.status_authenticating)
+    Status.APPROVAL -> stringResource(R.string.status_approval)
     Status.NEGOTIATING -> stringResource(R.string.status_negotiating)
     Status.STREAMING -> ""
     Status.RECONNECTING -> st.message ?: stringResource(R.string.status_reconnecting)

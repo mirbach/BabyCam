@@ -45,6 +45,17 @@ object Crypto {
     fun sessionKey(longKey: ByteArray, viewerNonce: String, cameraNonce: String): ByteArray =
         hkdf(longKey, "$viewerNonce|$cameraNonce".toByteArray(), "babycam-session-v1".toByteArray())
 
+    /**
+     * Four-digit code both phones show during pairing, so the person approving on the camera can check
+     * they are letting in the phone in their hand. Bound to this handshake's nonces.
+     */
+    fun confirmCode(key: ByteArray, viewerNonce: String, cameraNonce: String, cameraId: String, viewerId: String): String {
+        val h = hmac(key, "babycam-confirm|$viewerNonce|$cameraNonce|$cameraId|$viewerId")
+        val n = ((h[0].toInt() and 0xff) shl 24) or ((h[1].toInt() and 0xff) shl 16) or
+            ((h[2].toInt() and 0xff) shl 8) or (h[3].toInt() and 0xff)
+        return "%04d".format((n.toLong() and 0xffffffffL) % 10000)
+    }
+
     fun constantEq(a: ByteArray, b: ByteArray): Boolean = MessageDigest.isEqual(a, b)
 
     fun b64(b: ByteArray): String = Base64.getEncoder().encodeToString(b)

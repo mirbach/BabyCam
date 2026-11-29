@@ -4,6 +4,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.view.Window
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,4 +104,36 @@ fun RtcVideo(
         onDispose { runCatching { detach(renderer) } }
     }
     AndroidView(factory = { renderer }, modifier = modifier, onRelease = { it.release() })
+}
+
+/**
+ * Keeps this screen out of screenshots, screen recordings, casting and the Recents thumbnail while
+ * it is shown, e.g. a pairing QR code or the live picture of the baby.
+ */
+@Composable
+fun SecureWindow() {
+    val activity = LocalActivity.current
+    DisposableEffect(activity) {
+        val w = activity?.window
+        SecureCount.acquire(w)
+        onDispose { SecureCount.release(w) }
+    }
+}
+
+/** Counts screens asking for FLAG_SECURE, so one leaving during a transition cannot clear another's. */
+private object SecureCount {
+    private var count = 0
+
+    fun acquire(w: Window?) {
+        w ?: return
+        if (count++ == 0) w.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    fun release(w: Window?) {
+        w ?: return
+        if (--count <= 0) {
+            count = 0
+            w.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
 }

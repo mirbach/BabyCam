@@ -36,6 +36,9 @@ class HandshakeTest {
         )!!
         assertArrayEquals(vr.longKey, cr.longKey)
         assertEquals("Nursery", vr.cameraName)
+        // Both phones show the same four-digit code while the camera owner approves.
+        assertEquals(vr.code, cr.code)
+        assertTrue(vr.code.matches(Regex("^[0-9]{4}$")))
 
         val sealed = cr.channel.seal("""{"t":"offer"}""")
         assertEquals("""{"t":"offer"}""", vr.channel.open(sealed))

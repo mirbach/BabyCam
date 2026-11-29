@@ -32,7 +32,8 @@ class ViewerHandshake(
 
     fun hello() = Msg(t = Msg.HELLO, id = myId, name = myName.take(MAX_NAME), to = cameraId, mode = mode, nonce = nc)
 
-    class Result(val auth: Msg, val longKey: ByteArray, val channel: SecureChannel, val cameraName: String)
+    /** [code] is the pairing confirmation code to show while the camera owner approves (pairing only). */
+    class Result(val auth: Msg, val longKey: ByteArray, val channel: SecureChannel, val cameraName: String, val code: String)
 
     /** Returns null if the camera could not prove it knows the key. */
     fun onChallenge(m: Msg): Result? {
@@ -44,7 +45,8 @@ class ViewerHandshake(
         val auth = Msg(t = Msg.AUTH, mac = Crypto.b64(Crypto.hmac(key, transcript("C", mode, nc, ns, cameraId, myId))))
         val longKey = if (pairing) Crypto.deriveLongKey(key, cameraId, myId) else key
         val channel = SecureChannel(Crypto.sessionKey(longKey, nc, ns), isServer = false)
-        return Result(auth, longKey, channel, m.name?.take(MAX_NAME) ?: "Camera")
+        val code = Crypto.confirmCode(key, nc, ns, cameraId, myId)
+        return Result(auth, longKey, channel, m.name?.take(MAX_NAME) ?: "Camera", code)
     }
 }
 
@@ -97,7 +99,8 @@ class CameraHandshake(
         )
     }
 
-    class Result(val longKey: ByteArray, val channel: SecureChannel)
+    /** [code] is the pairing confirmation code, shown next to the approval question (pairing only). */
+    class Result(val longKey: ByteArray, val channel: SecureChannel, val code: String)
 
     /** Returns null if the viewer could not prove it knows the key. */
     fun onAuth(m: Msg): Result? {
@@ -109,7 +112,7 @@ class CameraHandshake(
         val mode = if (pairing) Msg.MODE_PAIR else Msg.MODE_AUTH
         if (!Crypto.constantEq(Crypto.hmac(k, transcript("C", mode, n, ns, myId, vid)), got)) return null
         val longKey = if (pairing) Crypto.deriveLongKey(k, myId, vid) else k
-        return Result(longKey, SecureChannel(Crypto.sessionKey(longKey, n, ns), isServer = true))
+        return Result(longKey, SecureChannel(Crypto.sessionKey(longKey, n, ns), isServer = true), Crypto.confirmCode(k, n, ns, myId, vid))
     }
 }
 

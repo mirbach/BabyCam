@@ -25,6 +25,16 @@ object LanUtils {
         return false
     }
 
+    /**
+     * True when [addr] is one of this phone's own addresses on a LAN interface (Wi-Fi, hotspot, Ethernet),
+     * not on mobile data, a VPN tunnel or loopback. Used to refuse connections that arrive the wrong way.
+     */
+    fun isLanInterfaceAddress(addr: InetAddress): Boolean {
+        val nif = runCatching { NetworkInterface.getByInetAddress(addr) }.getOrNull() ?: return false
+        if (runCatching { nif.isLoopback || nif.isVirtual }.getOrDefault(true)) return false
+        return mobileIfacePrefixes.none { nif.name.startsWith(it) }
+    }
+
     /** Parses an IP literal without ever doing a DNS lookup. */
     fun parseLiteral(host: String): InetAddress? {
         val h = host.trim().removePrefix("[").removeSuffix("]").substringBefore('%')

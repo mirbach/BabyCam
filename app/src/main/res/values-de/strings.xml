@@ -170,4 +170,21 @@
     <string name="rtc_lost">Verbindung zur Kamera verloren</string>
     <string name="rtc_failed">Verbindung zur Kamera fehlgeschlagen</string>
     <string name="rtc_negotiation_failed">Verbindungsaufbau fehlgeschlagen</string>
+    <!-- Pairing approval and the camera's lock-screen notification -->
+    <string name="channel_camera">Kamera ist an</string>
+    <string name="channel_camera_desc">Wird angezeigt, auch auf dem Sperrbildschirm, solange dieses Handy die Kamera ist</string>
+    <string name="notif_new_viewer_title">Neuer Empfänger gekoppelt</string>
+    <string name="notif_new_viewer_text">%1$s kann jetzt diese Kamera ansehen. Wenn du das nicht warst, entferne ihn unter Gekoppelte Empfänger.</string>
+    <string name="camera_notifications_off">Benachrichtigungen sind für BabyCam aus. Niemand in der Nähe dieses Handys sieht, dass die Kamera an ist.</string>
+    <string name="camera_notifications_settings">Benachrichtigungen einschalten</string>
+    <string name="pair_code_expired">Dieser Code gilt nicht mehr. Ein Code gilt 3 Minuten und koppelt ein Handy.</string>
+    <string name="pair_new_code">Neuen Code anzeigen</string>
+    <string name="pair_code_valid_for">Code gültig für %1$s</string>
+    <string name="approve_title">%1$s zuschauen lassen?</string>
+    <string name="approve_text">Ein Handy hat den Kopplungscode gescannt. Erlaube es nur, wenn es deins ist oder jemandem gehört, dem du vertraust, und es diesen Code zeigt:</string>
+    <string name="approve_allow">Erlauben</string>
+    <string name="approve_deny">Nicht erlauben</string>
+    <string name="status_approval">Tippe auf dem Kamera-Handy auf Erlauben. Dort steht derselbe Code:</string>
+    <string name="viewer_pairing_closed">Die Kamera zeigt gerade keinen Kopplungscode. Tippe auf dem Kamera-Handy auf Kopplungscode anzeigen und scanne den neuen Code.</string>
+    <string name="viewer_pairing_denied">Das Kamera-Handy hat dieses Handy nicht zugelassen.</string>
 </resources>

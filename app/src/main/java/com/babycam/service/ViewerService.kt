@@ -47,7 +47,7 @@ import java.io.IOException
  */
 class ViewerService : Service() {
 
-    enum class Status { IDLE, CONNECTING, SEARCHING, AUTHENTICATING, NEGOTIATING, STREAMING, RECONNECTING, ERROR }
+    enum class Status { IDLE, CONNECTING, SEARCHING, AUTHENTICATING, APPROVAL, NEGOTIATING, STREAMING, RECONNECTING, ERROR }
 
     data class State(
         val active: Boolean = false,
@@ -64,6 +64,8 @@ class ViewerService : Service() {
         val videoStalled: Boolean = false,
         /** A problem the camera phone reported, e.g. its microphone is taken by a call. */
         val cameraProblem: String? = null,
+        /** While pairing waits for approval on the camera: the code both phones show. */
+        val pairCode: String? = null,
     )
 
     companion object {
@@ -76,6 +78,8 @@ class ViewerService : Service() {
         private const val EXTRA_PAIR = "pair_payload"
 
         private const val OPEN_TIMEOUT_MS = 3000L
+        /** Longer than the camera's own approval timeout, so its "denied" arrives first. */
+        private const val APPROVAL_TIMEOUT_MS = 75_000L
         private const val SEARCH_TIMEOUT_MS = 5000L
         private const val MAX_BACKOFF_MS = 15_000L
         private const val MAX_BACKOFF_NO_WIFI_MS = 30_000L
@@ -309,7 +313,18 @@ class ViewerService : Service() {
                 L10n.str(if (pairing) R.string.viewer_qr_outdated else R.string.viewer_identity_failed)
             )
             client.sendSafe(res.auth.encode())
-            val ok = client.receiveMsg()
+            val ok = if (pairing) {
+                // The person at the camera now has to allow this phone; both phones show the same code.
+                _state.update { it.copy(pairCode = res.code) }
+                setStatus(Status.APPROVAL, null)
+                try {
+                    client.receiveMsg(APPROVAL_TIMEOUT_MS)
+                } finally {
+                    _state.update { it.copy(pairCode = null) }
+                }
+            } else {
+                client.receiveMsg()
+            }
             if (ok.t != Msg.OK) throw FatalError(errorText(ok.reason, pairing))
             return Connected(client, address, res)
         } catch (e: WrongCamera) {
@@ -433,6 +448,8 @@ class ViewerService : Service() {
     private fun errorText(reason: String?, pairing: Boolean) = when (reason) {
         Msg.ERR_UNKNOWN -> L10n.str(R.string.viewer_unknown_phone)
         Msg.ERR_AUTH -> L10n.str(if (pairing) R.string.viewer_auth_pairing else R.string.viewer_auth)
+        Msg.ERR_PAIRING_CLOSED -> L10n.str(R.string.viewer_pairing_closed)
+        Msg.ERR_DENIED -> L10n.str(R.string.viewer_pairing_denied)
         else -> L10n.str(R.string.viewer_refused, reason ?: L10n.str(R.string.unknown))
     }
 

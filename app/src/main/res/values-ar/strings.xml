@@ -174,4 +174,21 @@
     <string name="rtc_lost">انقطع الاتصال بالكاميرا</string>
     <string name="rtc_failed">فشل الاتصال بالكاميرا</string>
     <string name="rtc_negotiation_failed">فشل إعداد الاتصال</string>
+    <!-- Pairing approval and the camera's lock-screen notification -->
+    <string name="channel_camera">الكاميرا تعمل</string>
+    <string name="channel_camera_desc">يظهر، على شاشة القفل أيضًا، ما دام هذا الهاتف يعمل كاميرا</string>
+    <string name="notif_new_viewer_title">تم إقران مشاهِد جديد</string>
+    <string name="notif_new_viewer_text">يمكن لـ %1$s الآن مشاهدة هذه الكاميرا. إن لم تكن أنت من فعل ذلك، فأزِله من المشاهدين المقترنين.</string>
+    <string name="camera_notifications_off">الإشعارات متوقفة لتطبيق BabyCam، لذا لا يرى أحد قرب هذا الهاتف أن الكاميرا تعمل.</string>
+    <string name="camera_notifications_settings">تشغيل الإشعارات</string>
+    <string name="pair_code_expired">لم يعد هذا الرمز صالحًا. يصلح الرمز لمدة 3 دقائق ولإقران هاتف واحد.</string>
+    <string name="pair_new_code">إظهار رمز جديد</string>
+    <string name="pair_code_valid_for">الرمز صالح لمدة %1$s</string>
+    <string name="approve_title">السماح لـ %1$s بالمشاهدة؟</string>
+    <string name="approve_text">مسح هاتف رمز الإقران. لا تسمح له إلا إذا كان هاتفك أو هاتف شخص تثق به، ويعرض هذا الرمز:</string>
+    <string name="approve_allow">السماح</string>
+    <string name="approve_deny">عدم السماح</string>
+    <string name="status_approval">انقر على السماح في هاتف الكاميرا. يعرض الرمز نفسه:</string>
+    <string name="viewer_pairing_closed">الكاميرا لا تعرض رمز الإقران الآن. في هاتف الكاميرا انقر على إظهار رمز الإقران، ثم امسح الرمز الجديد.</string>
+    <string name="viewer_pairing_denied">لم يسمح هاتف الكاميرا لهذا الهاتف.</string>
 </resources>
