@@ -19,9 +19,25 @@ android {
         versionName = "1.0"
     }
 
+    val releaseStoreFile = providers.gradleProperty("BABYCAM_RELEASE_STORE_FILE").orNull
+
+    signingConfigs {
+        create("release") {
+            if (releaseStoreFile != null) {
+                storeFile = file(releaseStoreFile)
+                storePassword = providers.gradleProperty("BABYCAM_RELEASE_STORE_PASSWORD").orNull
+                keyAlias = providers.gradleProperty("BABYCAM_RELEASE_KEY_ALIAS").orNull
+                keyPassword = providers.gradleProperty("BABYCAM_RELEASE_KEY_PASSWORD").orNull
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (releaseStoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
