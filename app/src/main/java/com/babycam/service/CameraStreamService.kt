@@ -2,14 +2,18 @@ package com.babycam.service
 
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.os.BatteryManager
 import android.os.IBinder
 import android.util.Log
 import com.babycam.net.CameraServer
 import com.babycam.net.Discovery
 import com.babycam.net.LanUtils
+import com.babycam.net.Msg
 import com.babycam.net.ViewerConnection
 import com.babycam.pairing.Crypto
 import com.babycam.pairing.PairingPayload
@@ -84,6 +88,14 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
     private val locks by lazy { StreamLocks(this, "BabyCam:camera") }
     private val connections = ConcurrentHashMap<String, ViewerConnection>()
 
+    /** Last battery state sent to viewers; new viewers get it right after they connect. */
+    @Volatile
+    private var battery: Msg? = null
+    private var batteryRegistered = false
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = onBatteryChanged(intent)
+    }
+
     /** One-time secret in the QR code; rotated after every successful pairing. */
     @Volatile
     private var pairingSecret = Crypto.random(32)
@@ -121,6 +133,9 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
             advertiser = Discovery.Advertiser(this, cameraId, port).also { it.start() }
             locks.acquire()
             _state.value = State(running = true, port = port)
+            // Sticky system broadcast: delivers the current state at once, then every change.
+            registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            batteryRegistered = true
             scope.launch {
                 while (isActive) {
                     refreshPayload()
@@ -145,6 +160,19 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         if (payload != cur.payload) _state.update { it.copy(payload = payload) }
     }
 
+    /** Forwards battery level and charging state to all viewers, but only when they change. */
+    private fun onBatteryChanged(intent: Intent) {
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        if (level < 0 || scale <= 0) return
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val msg = Msg(t = Msg.BATTERY, lvl = (level * 100 / scale).coerceIn(0, 100), chg = charging)
+        if (msg == battery) return
+        battery = msg
+        connections.values.forEach { it.send(msg) }
+    }
+
     // ---- CameraServer.Callbacks (called on WebSocket threads) ----
 
     override fun keyFor(viewerId: String, pairing: Boolean): ByteArray? =
@@ -161,6 +189,7 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         connections.put(conn.viewerId, conn)?.close()
         conn.onSignal = { m -> s.onSignal(conn.viewerId, m) }
         s.addViewer(conn.viewerId) { m -> conn.send(m) }
+        battery?.let { conn.send(it) }
         publishViewers()
     }
 
@@ -197,6 +226,11 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
     override fun onDestroy() {
         instance = null
         scope.cancel()
+        if (batteryRegistered) {
+            runCatching { unregisterReceiver(batteryReceiver) }
+            batteryRegistered = false
+        }
+        battery = null
         advertiser?.stop()
         advertiser = null
         val srv = server

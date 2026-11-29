@@ -22,6 +22,10 @@ data class Msg(
     val mid: String? = null,
     val idx: Int? = null,
     val reason: String? = null,
+    /** Battery level in percent (0-100), only on [BATTERY]. */
+    val lvl: Int? = null,
+    /** True while the phone is charging or full on the charger, only on [BATTERY]. */
+    val chg: Boolean? = null,
 ) {
     fun encode(): String = WireJson.encodeToString(serializer(), this)
 
@@ -35,6 +39,8 @@ data class Msg(
         const val ANSWER = "answer"
         const val ICE = "ice"
         const val BYE = "bye"
+        /** Camera -> viewer: the camera phone's battery state. Older viewers ignore it. */
+        const val BATTERY = "battery"
 
         const val MODE_PAIR = "pair"
         const val MODE_AUTH = "auth"
