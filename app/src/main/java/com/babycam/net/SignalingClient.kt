@@ -8,16 +8,23 @@ import org.java_websocket.drafts.Draft_6455
 import org.java_websocket.handshake.ServerHandshake
 import java.io.IOException
 import java.net.URI
+import javax.net.SocketFactory
 
-/** Coroutine-friendly WebSocket client used by the viewer. */
-class SignalingClient(host: String, port: Int) :
+/**
+ * Coroutine-friendly WebSocket client used by the viewer.
+ * [socketFactory] pins the socket to the Wi-Fi network, so signaling never leaks onto mobile data
+ * when Android keeps cellular as the default network (e.g. the router has no internet).
+ */
+class SignalingClient(host: String, port: Int, socketFactory: SocketFactory? = null) :
     WebSocketClient(URI("ws://${if (host.contains(':')) "[$host]" else host}:$port"), Draft_6455(), null, 3000) {
 
     val opened = CompletableDeferred<Unit>()
     val incoming = Channel<String>(Channel.UNLIMITED)
 
     init {
-        connectionLostTimeout = 10
+        // Generous, so a short Wi-Fi stall does not tear down a healthy peer-to-peer stream.
+        connectionLostTimeout = 30
+        socketFactory?.let { setSocketFactory(it) }
     }
 
     override fun onOpen(handshakedata: ServerHandshake?) {

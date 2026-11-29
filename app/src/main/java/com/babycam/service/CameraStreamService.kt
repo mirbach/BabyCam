@@ -8,7 +8,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.BatteryManager
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import com.babycam.net.CameraServer
 import com.babycam.net.Discovery
@@ -22,6 +26,7 @@ import com.babycam.rtc.CameraStreamer
 import com.babycam.rtc.Rtc
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -46,6 +51,8 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         val payload: PairingPayload? = null,
         val port: Int = 0,
         val viewers: List<String> = emptyList(),
+        /** Camera or microphone trouble while running, e.g. another app took the camera. */
+        val problem: String? = null,
     )
 
     companion object {
@@ -63,6 +70,10 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
 
         @Volatile
         private var instance: CameraStreamService? = null
+
+        /** The previous instance's server shutdown; waited for so the preferred port is free again. */
+        @Volatile
+        private var stopping: Thread? = null
 
         fun start(ctx: Context) {
             _state.update { it.copy(error = null) }
@@ -96,6 +107,26 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         override fun onReceive(context: Context, intent: Intent) = onBatteryChanged(intent)
     }
 
+    // Network changes: refresh the QR code and re-announce mDNS (main thread only).
+    private val main = Handler(Looper.getMainLooper())
+    private var networkJob: Job? = null
+    private var lastNetworkSignature: Any? = null
+    private val network by lazy { LanNetworkWatcher(this) { main.post { onNetworkChanged() } } }
+
+    // Camera / microphone problems, reported to the UI and to every viewer (main thread only).
+    private var cameraProblem: String? = null
+    private var micProblem: String? = null
+    private val audioManager by lazy { getSystemService(AudioManager::class.java) }
+    private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+            // Only this app's own recordings are reported in full; silenced = the mic was taken (e.g. a call).
+            micProblem = if (configs.any { it.isClientSilenced }) {
+                "The microphone is in use by another app (for example a phone call), so there is no sound"
+            } else null
+            publishProblem()
+        }
+    }
+
     /** One-time secret in the QR code; rotated after every successful pairing. */
     @Volatile
     private var pairingSecret = Crypto.random(32)
@@ -127,7 +158,15 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         instance = this
         try {
             Rtc.init(applicationContext)
-            streamer = CameraStreamer(applicationContext)
+            streamer = CameraStreamer(applicationContext) { problem ->
+                main.post {
+                    cameraProblem = problem
+                    publishProblem()
+                }
+            }
+            // A quick Stop -> Start would otherwise find the port still taken and pick a random one,
+            // which makes every viewer fall back to the slower network search.
+            stopping?.join(1500)
             val port = LanUtils.pickPort(PREFERRED_PORT)
             server = CameraServer(port, this).also { it.start() }
             advertiser = Discovery.Advertiser(this, cameraId, port).also { it.start() }
@@ -136,6 +175,8 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
             // Sticky system broadcast: delivers the current state at once, then every change.
             registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             batteryRegistered = true
+            audioManager.registerAudioRecordingCallback(recordingCallback, main)
+            network.start()
             scope.launch {
                 while (isActive) {
                     refreshPayload()
@@ -173,6 +214,31 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         connections.values.forEach { it.send(msg) }
     }
 
+    /** Debounced: when the Wi-Fi network or our address changes, update the QR and re-announce mDNS. */
+    private fun onNetworkChanged() {
+        networkJob?.cancel()
+        networkJob = scope.launch {
+            delay(1500)
+            refreshPayload()
+            val signature = network.current to LanUtils.lanIpv4()
+            if (signature != lastNetworkSignature) {
+                if (lastNetworkSignature != null) {
+                    Log.i(TAG, "network changed, re-announcing")
+                    advertiser?.restart()
+                }
+                lastNetworkSignature = signature
+            }
+        }
+    }
+
+    private fun publishProblem() {
+        val problem = listOfNotNull(cameraProblem, micProblem).joinToString(". ").ifBlank { null }
+        if (problem == _state.value.problem) return
+        _state.update { it.copy(problem = problem) }
+        val msg = Msg(t = Msg.CAM_STATUS, reason = problem)
+        connections.values.forEach { it.send(msg) }
+    }
+
     // ---- CameraServer.Callbacks (called on WebSocket threads) ----
 
     override fun keyFor(viewerId: String, pairing: Boolean): ByteArray? =
@@ -190,6 +256,7 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         conn.onSignal = { m -> s.onSignal(conn.viewerId, m) }
         s.addViewer(conn.viewerId) { m -> conn.send(m) }
         battery?.let { conn.send(it) }
+        _state.value.problem?.let { conn.send(Msg(t = Msg.CAM_STATUS, reason = it)) }
         publishViewers()
     }
 
@@ -200,8 +267,13 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         }
     }
 
+    /** The server itself failed (usually the port could not be bound): viewers can never connect, so stop. */
     override fun onServerError(e: Exception) {
-        _state.update { it.copy(error = "Network server error: ${e.message}") }
+        Log.e(TAG, "server failed", e)
+        main.post {
+            _state.update { it.copy(running = false, error = "Network server error: ${e.message}. Go back and start the camera again.") }
+            stopSelf()
+        }
     }
 
     private fun publishViewers() {
@@ -231,11 +303,14 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
             batteryRegistered = false
         }
         battery = null
+        main.removeCallbacksAndMessages(null)
+        network.stop()
+        runCatching { audioManager.unregisterAudioRecordingCallback(recordingCallback) }
         advertiser?.stop()
         advertiser = null
         val srv = server
         server = null
-        if (srv != null) thread(name = "BabyCamServerStop") { runCatching { srv.shutdown() } }
+        if (srv != null) stopping = thread(name = "BabyCamServerStop") { runCatching { srv.shutdown() } }
         connections.clear()
         streamer?.close()
         streamer = null

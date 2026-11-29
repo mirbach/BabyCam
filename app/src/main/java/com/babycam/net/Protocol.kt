@@ -41,6 +41,8 @@ data class Msg(
         const val BYE = "bye"
         /** Camera -> viewer: the camera phone's battery state. Older viewers ignore it. */
         const val BATTERY = "battery"
+        /** Camera -> viewer: a problem on the camera phone ([reason]), or null when it cleared. Older viewers ignore it. */
+        const val CAM_STATUS = "camstatus"
 
         const val MODE_PAIR = "pair"
         const val MODE_AUTH = "auth"
@@ -48,6 +50,8 @@ data class Msg(
         const val ERR_PROTOCOL = "protocol"
         const val ERR_UNKNOWN = "unknown_viewer"
         const val ERR_AUTH = "auth_failed"
+        /** A different camera answered: the viewer's remembered address is stale. */
+        const val ERR_WRONG_CAMERA = "wrong_camera"
 
         fun decode(raw: String): Msg? = runCatching { WireJson.decodeFromString(serializer(), raw) }.getOrNull()
     }
