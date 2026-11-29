@@ -193,4 +193,10 @@
     <string name="status_approval">Tap Allow on the camera phone. It shows this code too:</string>
     <string name="viewer_pairing_closed">The camera is not showing its pairing code right now. On the camera phone tap Show pairing code, then scan the new code.</string>
     <string name="viewer_pairing_denied">The camera phone did not allow this phone.</string>
+    <!-- Protocol 2 -->
+    <string name="viewer_camera_outdated">The camera phone runs an older BabyCam. Update BabyCam on both phones, then pair again.</string>
+    <string name="viewer_camera_newer">The camera phone runs a newer BabyCam. Update BabyCam on this phone, then pair again.</string>
+    <string name="repair_title">Pair your phones again</string>
+    <string name="repair_text">This update makes pairing safer, so earlier pairings were removed. Show the code on the camera phone and scan it with the viewer phone once more.</string>
+    <string name="repair_ok">Got it</string>
 </resources>

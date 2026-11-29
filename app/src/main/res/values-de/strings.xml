@@ -187,4 +187,10 @@
     <string name="status_approval">Tippe auf dem Kamera-Handy auf Erlauben. Dort steht derselbe Code:</string>
     <string name="viewer_pairing_closed">Die Kamera zeigt gerade keinen Kopplungscode. Tippe auf dem Kamera-Handy auf Kopplungscode anzeigen und scanne den neuen Code.</string>
     <string name="viewer_pairing_denied">Das Kamera-Handy hat dieses Handy nicht zugelassen.</string>
+    <!-- Protocol 2 -->
+    <string name="viewer_camera_outdated">Auf dem Kamera-Handy läuft eine ältere BabyCam. Aktualisiere BabyCam auf beiden Handys und kopple sie dann neu.</string>
+    <string name="viewer_camera_newer">Auf dem Kamera-Handy läuft eine neuere BabyCam. Aktualisiere BabyCam auf diesem Handy und kopple dann neu.</string>
+    <string name="repair_title">Handys neu koppeln</string>
+    <string name="repair_text">Dieses Update macht das Koppeln sicherer, daher wurden bisherige Kopplungen entfernt. Zeige den Code auf dem Kamera-Handy an und scanne ihn noch einmal mit dem Empfänger-Handy.</string>
+    <string name="repair_ok">Verstanden</string>
 </resources>

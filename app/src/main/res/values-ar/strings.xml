@@ -191,4 +191,10 @@
     <string name="status_approval">انقر على السماح في هاتف الكاميرا. يعرض الرمز نفسه:</string>
     <string name="viewer_pairing_closed">الكاميرا لا تعرض رمز الإقران الآن. في هاتف الكاميرا انقر على إظهار رمز الإقران، ثم امسح الرمز الجديد.</string>
     <string name="viewer_pairing_denied">لم يسمح هاتف الكاميرا لهذا الهاتف.</string>
+    <!-- Protocol 2 -->
+    <string name="viewer_camera_outdated">يعمل هاتف الكاميرا بإصدار أقدم من BabyCam. حدّث BabyCam على الهاتفين، ثم أقرنهما مجددًا.</string>
+    <string name="viewer_camera_newer">يعمل هاتف الكاميرا بإصدار أحدث من BabyCam. حدّث BabyCam على هذا الهاتف، ثم أقرنهما مجددًا.</string>
+    <string name="repair_title">أقرن هواتفك مجددًا</string>
+    <string name="repair_text">هذا التحديث يجعل الإقران أكثر أمانًا، لذا أُزيلت عمليات الإقران السابقة. اعرض الرمز على هاتف الكاميرا وامسحه بهاتف المشاهدة مرة أخرى.</string>
+    <string name="repair_ok">حسنًا</string>
 </resources>

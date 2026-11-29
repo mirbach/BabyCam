@@ -1,61 +1,97 @@
 package com.babycam.net
 
 import com.babycam.pairing.Crypto
-import kotlinx.serialization.Serializable
+import java.security.KeyPair
 
 const val MAX_NAME = 40
+
+/** Signaling protocol version. 2 added the key exchange, encrypted signaling and signed names. */
+const val PROTOCOL_VERSION = 2
 
 object Ids {
     private val re = Regex("^[0-9a-f]{8,32}$")
     fun valid(id: String?): Boolean = id != null && re.matches(id)
 }
 
-private fun transcript(role: String, mode: String, nc: String, ns: String, cam: String, viewer: String) =
-    "babycam1|$role|$mode|$nc|$ns|$cam|$viewer"
-
 private fun validNonce(n: String?) = n != null && n.length in 16..64
 
+/** Base64 of the UTF-8 text, so a name can never be confused with the separators. */
+private fun field(s: String) = Crypto.b64(s.toByteArray(Charsets.UTF_8))
+
 /**
- * Viewer side of the mutual challenge/response.
+ * Everything both phones agree on in one handshake. Each MAC and every derived key covers all of it,
+ * so changing a nonce, an id, a public key or a device name on the way makes the handshake fail.
+ */
+private class Transcript(
+    val mode: String,
+    val viewerNonce: String,
+    val cameraNonce: String,
+    val cameraId: String,
+    val viewerId: String,
+    val viewerPk: String,
+    val cameraPk: String,
+    val viewerName: String,
+    val cameraName: String,
+) {
+    val text = listOf(
+        "babycam$PROTOCOL_VERSION", mode, viewerNonce, cameraNonce, cameraId, viewerId,
+        viewerPk, cameraPk, field(viewerName), field(cameraName),
+    ).joinToString("|")
+
+    fun mac(key: ByteArray, role: String): ByteArray = Crypto.hmac(key, "$role|$text")
+}
+
+/**
+ * Viewer side of the mutual challenge/response with an ephemeral ECDH exchange.
  * [key] is the one-time QR secret when [pairing] is true, otherwise the stored long-term key.
- * The key itself never travels over the network.
+ * Neither key travels over the network; the QR secret only authenticates the exchange, and the
+ * long-term key comes from the ECDH secret.
  */
 class ViewerHandshake(
     private val myId: String,
-    private val myName: String,
+    myName: String,
     private val cameraId: String,
     private val key: ByteArray,
     private val pairing: Boolean,
 ) {
+    private val name = myName.take(MAX_NAME)
     private val nc = Crypto.nonce()
     private val mode = if (pairing) Msg.MODE_PAIR else Msg.MODE_AUTH
+    private val eph: KeyPair = Crypto.ecKeyPair()
+    private val pk = Crypto.publicB64(eph)
 
-    fun hello() = Msg(t = Msg.HELLO, id = myId, name = myName.take(MAX_NAME), to = cameraId, mode = mode, nonce = nc)
+    fun hello() = Msg(
+        t = Msg.HELLO, v = PROTOCOL_VERSION, id = myId, name = name, to = cameraId, mode = mode, nonce = nc, pk = pk,
+    )
 
     /** [code] is the pairing confirmation code to show while the camera owner approves (pairing only). */
     class Result(val auth: Msg, val longKey: ByteArray, val channel: SecureChannel, val cameraName: String, val code: String)
 
     /** Returns null if the camera could not prove it knows the key. */
     fun onChallenge(m: Msg): Result? {
-        if (m.t != Msg.CHALLENGE || m.id != cameraId) return null
+        if (m.t != Msg.CHALLENGE || m.v != PROTOCOL_VERSION || m.id != cameraId) return null
         val ns = m.nonce?.takeIf { validNonce(it) } ?: return null
+        val cameraPk = m.pk ?: return null
+        val cameraName = m.name ?: ""
+        if (cameraName.length > MAX_NAME) return null
         val got = m.mac?.let { Crypto.unb64OrNull(it) } ?: return null
-        val expected = Crypto.hmac(key, transcript("S", mode, nc, ns, cameraId, myId))
-        if (!Crypto.constantEq(expected, got)) return null
-        val auth = Msg(t = Msg.AUTH, mac = Crypto.b64(Crypto.hmac(key, transcript("C", mode, nc, ns, cameraId, myId))))
-        val longKey = if (pairing) Crypto.deriveLongKey(key, cameraId, myId) else key
-        val channel = SecureChannel(Crypto.sessionKey(longKey, nc, ns), isServer = false)
-        val code = Crypto.confirmCode(key, nc, ns, cameraId, myId)
-        return Result(auth, longKey, channel, m.name?.take(MAX_NAME) ?: "Camera", code)
+        val t = Transcript(mode, nc, ns, cameraId, myId, pk, cameraPk, name, cameraName)
+        if (!Crypto.constantEq(t.mac(key, "S"), got)) return null
+        val shared = Crypto.ecdh(eph, cameraPk) ?: return null
+        val auth = Msg(t = Msg.AUTH, mac = Crypto.b64(t.mac(key, "C")))
+        val longKey = if (pairing) Crypto.deriveLongKey(shared, key, t.text) else key
+        val channel = SecureChannel(Crypto.sessionKey(longKey, shared, t.text), isServer = false)
+        return Result(auth, longKey, channel, cameraName.ifBlank { "Camera" }, Crypto.confirmCode(key, t.text))
     }
 }
 
 /** Camera side of the handshake. [keyFor] returns the QR secret (pairing) or stored key (auth), or null to reject. */
 class CameraHandshake(
     private val myId: String,
-    private val myName: String,
+    myName: String,
     private val keyFor: (viewerId: String, pairing: Boolean) -> ByteArray?,
 ) {
+    private val name = myName.take(MAX_NAME)
     var viewerId: String? = null
         private set
     var viewerName: String = "Viewer"
@@ -63,8 +99,11 @@ class CameraHandshake(
     var pairing = false
         private set
     private var key: ByteArray? = null
-    private var nc: String? = null
+    private var transcript: Transcript? = null
+    private var shared: ByteArray? = null
     private val ns = Crypto.nonce()
+    private val eph: KeyPair = Crypto.ecKeyPair()
+    private val pk = Crypto.publicB64(eph)
 
     sealed interface HelloResult {
         data class Challenge(val msg: Msg) : HelloResult
@@ -73,10 +112,14 @@ class CameraHandshake(
 
     fun onHello(m: Msg): HelloResult {
         if (key != null) return HelloResult.Reject(Msg.ERR_PROTOCOL)
+        if (m.t != Msg.HELLO) return HelloResult.Reject(Msg.ERR_PROTOCOL)
+        if (m.v != PROTOCOL_VERSION) return HelloResult.Reject(Msg.ERR_OLD_VERSION)
         val vid = m.id
         val viewerNonce = m.nonce
-        if (m.t != Msg.HELLO || vid == null || !Ids.valid(vid) ||
-            viewerNonce == null || !validNonce(viewerNonce)
+        val viewerPk = m.pk
+        val vName = m.name ?: ""
+        if (vid == null || !Ids.valid(vid) || viewerNonce == null || !validNonce(viewerNonce) ||
+            viewerPk == null || vName.length > MAX_NAME
         ) {
             return HelloResult.Reject(Msg.ERR_PROTOCOL)
         }
@@ -86,16 +129,22 @@ class CameraHandshake(
             Msg.MODE_AUTH -> false
             else -> return HelloResult.Reject(Msg.ERR_PROTOCOL)
         }
+        val ecdh = Crypto.ecdh(eph, viewerPk) ?: return HelloResult.Reject(Msg.ERR_PROTOCOL)
+        val k = keyFor(vid, isPair)
+            ?: return HelloResult.Reject(if (isPair) Msg.ERR_PAIRING_CLOSED else Msg.ERR_UNKNOWN)
         val mode = if (isPair) Msg.MODE_PAIR else Msg.MODE_AUTH
-        val k = keyFor(vid, isPair) ?: return HelloResult.Reject(if (isPair) Msg.ERR_AUTH else Msg.ERR_UNKNOWN)
+        val t = Transcript(mode, viewerNonce, ns, myId, vid, viewerPk, pk, vName, name)
         key = k
-        nc = viewerNonce
+        shared = ecdh
+        transcript = t
         viewerId = vid
-        viewerName = m.name?.take(MAX_NAME)?.ifBlank { null } ?: "Viewer"
+        viewerName = vName.ifBlank { "Viewer" }
         pairing = isPair
-        val mac = Crypto.hmac(k, transcript("S", mode, viewerNonce, ns, myId, vid))
         return HelloResult.Challenge(
-            Msg(t = Msg.CHALLENGE, id = myId, name = myName.take(MAX_NAME), nonce = ns, mac = Crypto.b64(mac))
+            Msg(
+                t = Msg.CHALLENGE, v = PROTOCOL_VERSION, id = myId, name = name, nonce = ns, pk = pk,
+                mac = Crypto.b64(t.mac(k, "S")),
+            )
         )
     }
 
@@ -105,45 +154,12 @@ class CameraHandshake(
     /** Returns null if the viewer could not prove it knows the key. */
     fun onAuth(m: Msg): Result? {
         val k = key ?: return null
-        val vid = viewerId ?: return null
-        val n = nc ?: return null
+        val t = transcript ?: return null
+        val ecdh = shared ?: return null
         if (m.t != Msg.AUTH) return null
         val got = m.mac?.let { Crypto.unb64OrNull(it) } ?: return null
-        val mode = if (pairing) Msg.MODE_PAIR else Msg.MODE_AUTH
-        if (!Crypto.constantEq(Crypto.hmac(k, transcript("C", mode, n, ns, myId, vid)), got)) return null
-        val longKey = if (pairing) Crypto.deriveLongKey(k, myId, vid) else k
-        return Result(longKey, SecureChannel(Crypto.sessionKey(longKey, n, ns), isServer = true), Crypto.confirmCode(k, n, ns, myId, vid))
-    }
-}
-
-@Serializable
-private data class Envelope(val n: Long, val b: String, val m: String)
-
-/**
- * Authenticates every signaling message after the handshake (HMAC + strictly increasing sequence numbers).
- * This binds the WebRTC DTLS fingerprints inside the SDP to the paired devices, preventing a LAN MITM.
- */
-class SecureChannel(private val key: ByteArray, isServer: Boolean) {
-    private val sendDir = if (isServer) "s2c" else "c2s"
-    private val recvDir = if (isServer) "c2s" else "s2c"
-    private var sendSeq = 0L
-    private var recvSeq = 0L
-
-    @Synchronized
-    fun seal(body: String): String {
-        val n = ++sendSeq
-        val mac = Crypto.hmac(key, "$sendDir|$n|$body")
-        return WireJson.encodeToString(Envelope.serializer(), Envelope(n, body, Crypto.b64(mac)))
-    }
-
-    /** Returns the body, or null when the message is forged, tampered with or replayed. */
-    @Synchronized
-    fun open(raw: String): String? {
-        val e = runCatching { WireJson.decodeFromString(Envelope.serializer(), raw) }.getOrNull() ?: return null
-        if (e.n <= recvSeq) return null
-        val got = Crypto.unb64OrNull(e.m) ?: return null
-        if (!Crypto.constantEq(Crypto.hmac(key, "$recvDir|${e.n}|${e.b}"), got)) return null
-        recvSeq = e.n
-        return e.b
+        if (!Crypto.constantEq(t.mac(k, "C"), got)) return null
+        val longKey = if (pairing) Crypto.deriveLongKey(ecdh, k, t.text) else k
+        return Result(longKey, SecureChannel(Crypto.sessionKey(longKey, ecdh, t.text), isServer = true), Crypto.confirmCode(k, t.text))
     }
 }

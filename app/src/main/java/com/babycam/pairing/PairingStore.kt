@@ -36,7 +36,15 @@ private data class StoredPeer(
     val wrappedKey: String,
     val ip: String? = null,
     val port: Int? = null,
+    /**
+     * How the key was made. Version 1 keys came from the QR secret alone, so anyone who had seen the code
+     * and recorded one connection could work them out; they are dropped and the phones pair again.
+     */
+    val kv: Int = 1,
 )
+
+/** Key version written by this app; see [StoredPeer.kv]. */
+private const val KEY_VERSION = 2
 
 /** Encrypts pairing keys at rest with an AES-GCM key that never leaves the Android Keystore. */
 private object KeyWrap {
@@ -81,6 +89,7 @@ object PairingStore {
     private const val K_ID = "device_id"
     private const val K_VIEWERS = "paired_viewers"
     private const val K_CAMERAS = "paired_cameras"
+    private const val K_REPAIR_NOTICE = "repair_notice"
     private val listSer = ListSerializer(StoredPeer.serializer())
 
     private lateinit var prefs: SharedPreferences
@@ -95,6 +104,10 @@ object PairingStore {
     private val _cameras = MutableStateFlow<List<Peer>>(emptyList())
     val cameras: StateFlow<List<Peer>> = _cameras.asStateFlow()
 
+    /** True after an update removed pairings made the old way, until the user dismisses the notice. */
+    private val _rePairNotice = MutableStateFlow(false)
+    val rePairNotice: StateFlow<Boolean> = _rePairNotice.asStateFlow()
+
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         deviceId = prefs.getString(K_ID, null) ?: Crypto.hex(Crypto.random(6)).also {
@@ -105,18 +118,30 @@ object PairingStore {
             ?: "${Build.MANUFACTURER} ${Build.MODEL}"
         _viewers.value = load(K_VIEWERS)
         _cameras.value = load(K_CAMERAS)
+        _rePairNotice.value = prefs.getBoolean(K_REPAIR_NOTICE, false)
+    }
+
+    fun dismissRePairNotice() {
+        _rePairNotice.value = false
+        prefs.edit().remove(K_REPAIR_NOTICE).apply()
     }
 
     private fun load(k: String): List<Peer> {
         val raw = prefs.getString(k, null) ?: return emptyList()
         val stored = runCatching { WireJson.decodeFromString(listSer, raw) }.getOrDefault(emptyList())
-        return stored.mapNotNull { s ->
+        val (current, old) = stored.partition { it.kv >= KEY_VERSION }
+        val peers = current.mapNotNull { s ->
             KeyWrap.unwrap(s.wrappedKey)?.let { Peer(s.id, s.name, Crypto.b64(it), s.ip, s.port) }
         }
+        if (old.isNotEmpty()) {
+            save(k, peers)
+            prefs.edit().putBoolean(K_REPAIR_NOTICE, true).apply()
+        }
+        return peers
     }
 
     private fun save(k: String, list: List<Peer>) {
-        val stored = list.map { StoredPeer(it.id, it.name, KeyWrap.wrap(it.keyBytes), it.ip, it.port) }
+        val stored = list.map { StoredPeer(it.id, it.name, KeyWrap.wrap(it.keyBytes), it.ip, it.port, KEY_VERSION) }
         prefs.edit().putString(k, WireJson.encodeToString(listSer, stored)).apply()
     }
 

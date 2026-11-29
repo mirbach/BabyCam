@@ -88,6 +88,7 @@ fun HomeScreen(onCamera: () -> Unit, onViewer: () -> Unit, onOpenWatch: () -> Un
                 }
                 LanguageButton()
             }
+            RePairNotice()
             Text(
                 stringResource(R.string.home_question),
                 style = MaterialTheme.typography.headlineSmall,
@@ -258,5 +259,21 @@ private fun NotificationPermissionRequest() {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+}
+
+/** After the security update, older pairings are gone; tell the user once why and what to do. */
+@Composable
+private fun RePairNotice() {
+    val show by PairingStore.rePairNotice.collectAsStateWithLifecycle()
+    if (!show) return
+    val c = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().background(c.surfaceContainerHigh, MaterialTheme.shapes.large).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(stringResource(R.string.repair_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.repair_text), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        LineButton(stringResource(R.string.repair_ok), { PairingStore.dismissRePairNotice() }, Modifier.fillMaxWidth())
     }
 }

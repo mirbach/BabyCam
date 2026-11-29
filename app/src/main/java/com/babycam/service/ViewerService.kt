@@ -12,6 +12,7 @@ import com.babycam.L10n
 import com.babycam.R
 import com.babycam.net.Discovery
 import com.babycam.net.Msg
+import com.babycam.net.PROTOCOL_VERSION
 import com.babycam.net.SignalingClient
 import com.babycam.net.ViewerHandshake
 import com.babycam.pairing.Crypto
@@ -309,6 +310,10 @@ class ViewerService : Service() {
                 if (challenge.reason == Msg.ERR_WRONG_CAMERA) throw WrongCamera()
                 throw FatalError(errorText(challenge.reason, pairing))
             }
+            // An older camera answers with the old handshake, which this phone no longer accepts.
+            if (challenge.t == Msg.CHALLENGE && challenge.v != PROTOCOL_VERSION) {
+                throw FatalError(L10n.str(R.string.viewer_camera_outdated))
+            }
             val res = hs.onChallenge(challenge) ?: throw FatalError(
                 L10n.str(if (pairing) R.string.viewer_qr_outdated else R.string.viewer_identity_failed)
             )
@@ -450,6 +455,7 @@ class ViewerService : Service() {
         Msg.ERR_AUTH -> L10n.str(if (pairing) R.string.viewer_auth_pairing else R.string.viewer_auth)
         Msg.ERR_PAIRING_CLOSED -> L10n.str(R.string.viewer_pairing_closed)
         Msg.ERR_DENIED -> L10n.str(R.string.viewer_pairing_denied)
+        Msg.ERR_OLD_VERSION -> L10n.str(R.string.viewer_camera_newer)
         else -> L10n.str(R.string.viewer_refused, reason ?: L10n.str(R.string.unknown))
     }
 

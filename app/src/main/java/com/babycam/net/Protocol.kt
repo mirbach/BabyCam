@@ -12,12 +12,16 @@ val WireJson = Json {
 @Serializable
 data class Msg(
     val t: String,
+    /** Protocol version, on hello and challenge. */
+    val v: Int? = null,
     val id: String? = null,
     val name: String? = null,
     val to: String? = null,
     val mode: String? = null,
     val nonce: String? = null,
     val mac: String? = null,
+    /** Ephemeral ECDH public key (base64 X.509), on hello and challenge. */
+    val pk: String? = null,
     val sdp: String? = null,
     val mid: String? = null,
     val idx: Int? = null,
@@ -56,6 +60,8 @@ data class Msg(
         const val ERR_PAIRING_CLOSED = "pairing_closed"
         /** The person at the camera phone declined the pairing, or did not answer in time. */
         const val ERR_DENIED = "denied"
+        /** The other phone runs a BabyCam version without protocol [PROTOCOL_VERSION]. */
+        const val ERR_OLD_VERSION = "old_version"
 
         fun decode(raw: String): Msg? = runCatching { WireJson.decodeFromString(serializer(), raw) }.getOrNull()
     }

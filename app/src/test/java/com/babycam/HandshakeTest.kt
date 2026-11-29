@@ -2,11 +2,13 @@ package com.babycam
 
 import com.babycam.net.CameraHandshake
 import com.babycam.net.Msg
+import com.babycam.net.PROTOCOL_VERSION
 import com.babycam.net.SecureChannel
 import com.babycam.net.ViewerHandshake
 import com.babycam.pairing.Crypto
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -19,21 +21,24 @@ class HandshakeTest {
 
     private fun camera(keyFor: (String, Boolean) -> ByteArray?) = CameraHandshake(camId, "Nursery", keyFor)
 
+    private fun wire(m: Msg) = Msg.decode(m.encode())!!
+
     /** Runs a full handshake through JSON encoding, like on the wire. */
     private fun run(viewer: ViewerHandshake, cam: CameraHandshake): Pair<ViewerHandshake.Result, CameraHandshake.Result>? {
-        val hello = Msg.decode(viewer.hello().encode())!!
-        val ch = cam.onHello(hello) as? CameraHandshake.HelloResult.Challenge ?: return null
-        val vr = viewer.onChallenge(Msg.decode(ch.msg.encode())!!) ?: return null
-        val cr = cam.onAuth(Msg.decode(vr.auth.encode())!!) ?: return null
+        val ch = cam.onHello(wire(viewer.hello())) as? CameraHandshake.HelloResult.Challenge ?: return null
+        val vr = viewer.onChallenge(wire(ch.msg)) ?: return null
+        val cr = cam.onAuth(wire(vr.auth)) ?: return null
         return vr to cr
     }
 
+    private fun pair(): Pair<ViewerHandshake.Result, CameraHandshake.Result> = run(
+        ViewerHandshake(viewerId, "Mum's phone", camId, secret, pairing = true),
+        camera { _, pairing -> if (pairing) secret else null },
+    )!!
+
     @Test
-    fun pairingDerivesSameKeyAndWorkingChannel() {
-        val (vr, cr) = run(
-            ViewerHandshake(viewerId, "Mum's phone", camId, secret, pairing = true),
-            camera { _, pairing -> if (pairing) secret else null },
-        )!!
+    fun pairingDerivesSameKeyCodeAndWorkingChannel() {
+        val (vr, cr) = pair()
         assertArrayEquals(vr.longKey, cr.longKey)
         assertEquals("Nursery", vr.cameraName)
         // Both phones show the same four-digit code while the camera owner approves.
@@ -46,28 +51,43 @@ class HandshakeTest {
     }
 
     @Test
+    fun longKeyIsNotDerivableFromTheQrSecret() {
+        // Same QR secret, ids and names twice: the ECDH exchange makes each long-term key different,
+        // so a QR code seen later plus a recording of the pairing does not give the key.
+        val a = pair().first.longKey
+        val b = pair().first.longKey
+        assertFalse(a.contentEquals(b))
+        assertFalse(a.contentEquals(secret))
+    }
+
+    @Test
     fun reconnectWithStoredKey() {
-        val longKey = Crypto.deriveLongKey(secret, camId, viewerId)
-        val result = run(
+        val longKey = pair().first.longKey
+        val (vr, cr) = run(
             ViewerHandshake(viewerId, "Dad", camId, longKey, pairing = false),
             camera { id, pairing -> if (!pairing && id == viewerId) longKey else null },
-        )
-        assertNotNull(result)
+        )!!
+        assertEquals("ping", cr.channel.open(vr.channel.seal("ping")))
     }
 
     @Test
     fun wrongSecretRejectedByViewer() {
         val viewer = ViewerHandshake(viewerId, "x", camId, Crypto.random(32), pairing = true)
-        val cam = camera { _, _ -> secret }
-        val ch = cam.onHello(viewer.hello()) as CameraHandshake.HelloResult.Challenge
-        assertNull(viewer.onChallenge(ch.msg))
+        val ch = camera { _, _ -> secret }.onHello(wire(viewer.hello())) as CameraHandshake.HelloResult.Challenge
+        assertNull(viewer.onChallenge(wire(ch.msg)))
+    }
+
+    @Test
+    fun closedPairingRejected() {
+        val viewer = ViewerHandshake(viewerId, "x", camId, secret, pairing = true)
+        val r = camera { _, _ -> null }.onHello(wire(viewer.hello()))
+        assertEquals(Msg.ERR_PAIRING_CLOSED, (r as CameraHandshake.HelloResult.Reject).reason)
     }
 
     @Test
     fun unknownViewerRejected() {
         val viewer = ViewerHandshake(viewerId, "x", camId, Crypto.random(32), pairing = false)
-        val r = camera { _, _ -> null }.onHello(viewer.hello())
-        assertTrue(r is CameraHandshake.HelloResult.Reject)
+        val r = camera { _, _ -> null }.onHello(wire(viewer.hello()))
         assertEquals(Msg.ERR_UNKNOWN, (r as CameraHandshake.HelloResult.Reject).reason)
     }
 
@@ -75,8 +95,64 @@ class HandshakeTest {
     fun differentCameraAnswersWrongCamera() {
         // The viewer's remembered address now belongs to another camera.
         val viewer = ViewerHandshake(viewerId, "x", "0123456789ab", Crypto.random(32), pairing = false)
-        val r = camera { _, _ -> secret }.onHello(viewer.hello())
+        val r = camera { _, _ -> secret }.onHello(wire(viewer.hello()))
         assertEquals(Msg.ERR_WRONG_CAMERA, (r as CameraHandshake.HelloResult.Reject).reason)
+    }
+
+    @Test
+    fun oldProtocolRejectedBothWays() {
+        val viewer = ViewerHandshake(viewerId, "x", camId, secret, pairing = true)
+        val oldHello = wire(viewer.hello()).copy(v = null, pk = null)
+        val r = camera { _, _ -> secret }.onHello(oldHello)
+        assertEquals(Msg.ERR_OLD_VERSION, (r as CameraHandshake.HelloResult.Reject).reason)
+
+        val ch = camera { _, _ -> secret }.onHello(wire(viewer.hello())) as CameraHandshake.HelloResult.Challenge
+        assertNull(viewer.onChallenge(wire(ch.msg).copy(v = PROTOCOL_VERSION - 1)))
+    }
+
+    @Test
+    fun tamperedCameraNameOrKeyRejectedByViewer() {
+        val viewer = ViewerHandshake(viewerId, "x", camId, secret, pairing = true)
+        val ch = camera { _, _ -> secret }.onHello(wire(viewer.hello())) as CameraHandshake.HelloResult.Challenge
+        assertNull("name", viewer.onChallenge(wire(ch.msg).copy(name = "Evil")))
+        val otherPk = Crypto.publicB64(Crypto.ecKeyPair())
+        assertNull("key", viewer.onChallenge(wire(ch.msg).copy(pk = otherPk)))
+        assertNotNull("untouched", viewer.onChallenge(wire(ch.msg)))
+    }
+
+    @Test
+    fun tamperedViewerNameOrKeyRejectedByCamera() {
+        for (tamper in listOf<(Msg) -> Msg>({ it.copy(name = "Evil") }, { it.copy(pk = Crypto.publicB64(Crypto.ecKeyPair())) })) {
+            val viewer = ViewerHandshake(viewerId, "Mum", camId, secret, pairing = true)
+            val cam = camera { _, _ -> secret }
+            val ch = cam.onHello(tamper(wire(viewer.hello()))) as CameraHandshake.HelloResult.Challenge
+            // The viewer refuses the challenge (it signs the names and keys it really sent) ...
+            assertNull(viewer.onChallenge(wire(ch.msg)))
+        }
+    }
+
+    @Test
+    fun invalidPublicKeyRejected() {
+        val viewer = ViewerHandshake(viewerId, "x", camId, secret, pairing = true)
+        for (bad in listOf("not base64!", Crypto.b64(ByteArray(65) { 4 }), "")) {
+            val r = camera { _, _ -> secret }.onHello(wire(viewer.hello()).copy(pk = bad))
+            assertEquals(Msg.ERR_PROTOCOL, (r as CameraHandshake.HelloResult.Reject).reason)
+        }
+    }
+
+    @Test
+    fun replayedAuthRejected() {
+        val keyFor: (String, Boolean) -> ByteArray? = { _, _ -> secret }
+        val viewer = ViewerHandshake(viewerId, "x", camId, secret, pairing = true)
+        val cam1 = camera(keyFor)
+        val ch1 = cam1.onHello(wire(viewer.hello())) as CameraHandshake.HelloResult.Challenge
+        val auth = viewer.onChallenge(wire(ch1.msg))!!.auth
+        assertNotNull(cam1.onAuth(auth))
+
+        // Attacker replays the captured hello + auth to a new camera session (fresh nonce and key).
+        val cam2 = camera(keyFor)
+        cam2.onHello(wire(viewer.hello()))
+        assertNull(cam2.onAuth(auth))
     }
 
     @Test
@@ -92,30 +168,23 @@ class HandshakeTest {
     }
 
     @Test
-    fun replayedAuthRejected() {
-        val keyFor: (String, Boolean) -> ByteArray? = { _, _ -> secret }
-        val viewer = ViewerHandshake(viewerId, "x", camId, secret, pairing = true)
-        val cam1 = camera(keyFor)
-        val ch1 = cam1.onHello(viewer.hello()) as CameraHandshake.HelloResult.Challenge
-        val auth = viewer.onChallenge(ch1.msg)!!.auth
-        assertNotNull(cam1.onAuth(auth))
-
-        // Attacker replays the captured hello + auth to a new camera session (fresh nonce).
-        val cam2 = camera(keyFor)
-        cam2.onHello(viewer.hello())
-        assertNull(cam2.onAuth(auth))
-    }
-
-    @Test
-    fun channelRejectsTamperReplayAndReflection() {
+    fun channelEncryptsAndRejectsTamperReplayAndReflection() {
         val key = Crypto.random(32)
         val server = SecureChannel(key, isServer = true)
         val client = SecureChannel(key, isServer = false)
 
-        val m1 = server.seal("one")
-        assertEquals("one", client.open(m1))
+        val m1 = server.seal("""{"t":"battery","lvl":42,"name":"Nursery"}""")
+        assertFalse("encrypted", m1.contains("Nursery") || m1.contains("battery"))
+        assertEquals("""{"t":"battery","lvl":42,"name":"Nursery"}""", client.open(m1))
         assertNull("replay", client.open(m1))
-        assertNull("tamper", client.open(server.seal("two").replace("two", "evil")))
+
+        val m2 = server.seal("two")
+        val c = Regex("\"c\":\"([^\"]+)\"").find(m2)!!.groupValues[1]
+        val flipped = Crypto.unb64OrNull(c)!!.also { it[0] = (it[0].toInt() xor 1).toByte() }
+        assertNull("tamper", client.open(m2.replace(c, Crypto.b64(flipped))))
+        assertNull("renumbered", client.open(m2.replace("\"n\":2", "\"n\":3")))
+        assertEquals("two", client.open(m2))
+
         assertNull("reflection", server.open(server.seal("mine")))
     }
 }

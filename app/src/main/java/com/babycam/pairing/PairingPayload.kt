@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 /** Contents of the pairing QR code shown by the camera. */
 @Serializable
 data class PairingPayload(
-    val v: Int = 1,
+    val v: Int = VERSION,
     val id: String,
     val name: String,
     val ip: String,
@@ -22,12 +22,14 @@ data class PairingPayload(
 
     companion object {
         const val PREFIX = "BABYCAM:"
+        /** 2: pairing exchanges keys (see Handshake.kt); version 1 codes cannot be used any more. */
+        const val VERSION = 2
 
         fun parse(raw: String): Result<PairingPayload> = runCatching {
             check(raw.startsWith(PREFIX), InvalidQrException.Reason.NOT_BABYCAM)
             val p = runCatching { WireJson.decodeFromString(serializer(), raw.removePrefix(PREFIX)) }
                 .getOrElse { throw InvalidQrException(InvalidQrException.Reason.UNREADABLE) }
-            check(p.v == 1, InvalidQrException.Reason.INCOMPATIBLE)
+            check(p.v == VERSION, InvalidQrException.Reason.INCOMPATIBLE)
             check(Ids.valid(p.id), InvalidQrException.Reason.BAD_ID)
             check(p.port in 1..65535, InvalidQrException.Reason.BAD_PORT)
             check(LanUtils.isPrivateLiteral(p.ip), InvalidQrException.Reason.NOT_LAN)
