@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
@@ -16,8 +18,13 @@ import com.babycam.R
 
 object Notifications {
     const val CHANNEL = "babycam_stream"
-    /** High-importance channel that makes a sound when the monitor stops working. */
-    const val CHANNEL_ALERT = "babycam_alert"
+    /**
+     * High-importance channel for "the monitor is not working". Uses the alarm sound and alarm volume,
+     * so it still rings when the phone is on silent or vibrate.
+     * A channel's sound cannot change after it is created, hence the new id (the old one is deleted).
+     */
+    const val CHANNEL_ALARM = "babycam_alarm"
+    private const val OLD_CHANNEL_ALERT = "babycam_alert"
 
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -27,22 +34,35 @@ object Notifications {
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ALERT, "Monitor alerts", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Sounds when the viewer loses the camera, so a silent monitor never goes unnoticed"
+            NotificationChannel(CHANNEL_ALARM, "Monitor alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Rings like an alarm when the viewer loses the camera, so a silent monitor never goes unnoticed"
+                val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                setSound(
+                    sound,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 600, 300, 600, 300, 600)
             }
         )
+        runCatching { nm.deleteNotificationChannel(OLD_CHANNEL_ALERT) }
     }
 
-    /** Posts (or replaces) the alert that the monitor is not working. */
-    fun alert(ctx: Context, id: Int, title: String, text: String) {
+    /**
+     * Posts (or replaces) an alarm about the monitor. [insistent] alarms repeat their sound
+     * until the notification is opened or dismissed.
+     */
+    fun alert(ctx: Context, id: Int, title: String, text: String, insistent: Boolean = true) {
         val open = PendingIntent.getActivity(
             ctx, 0,
             Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = Notification.Builder(ctx, CHANNEL_ALERT)
+        val n = Notification.Builder(ctx, CHANNEL_ALARM)
             .setSmallIcon(R.drawable.ic_stat_babycam)
             .setContentTitle(title)
             .setContentText(text)
@@ -51,6 +71,7 @@ object Notifications {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
+        if (insistent) n.flags = n.flags or Notification.FLAG_INSISTENT
         update(ctx, id, n)
     }
 
@@ -111,5 +132,26 @@ class StreamLocks(ctx: Context, tag: String) {
     fun release() {
         if (wake.isHeld) wake.release()
         wifiLocks.forEach { if (it.isHeld) it.release() }
+    }
+}
+
+/**
+ * Remembers which camera the viewer is watching, so a viewer killed by the system can resume
+ * (or at least warn) instead of going silent. Cleared whenever the viewer stops on purpose.
+ */
+object WatchMarker {
+    private const val PREFS = "babycam_viewer"
+    private const val KEY_CAMERA = "watching_camera"
+
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun get(ctx: Context): String? = runCatching { prefs(ctx).getString(KEY_CAMERA, null) }.getOrNull()
+
+    fun set(ctx: Context, cameraId: String) {
+        runCatching { prefs(ctx).edit().putString(KEY_CAMERA, cameraId).commit() }
+    }
+
+    fun clear(ctx: Context) {
+        runCatching { prefs(ctx).edit().remove(KEY_CAMERA).commit() }
     }
 }

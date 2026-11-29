@@ -77,6 +77,9 @@ class ViewerService : Service() {
         private const val MAX_BACKOFF_NO_WIFI_MS = 30_000L
         /** How long the monitor may be down (or the picture frozen) before the alert sounds. */
         private const val ALERT_AFTER_MS = 30_000L
+        /** Same, before the first picture arrived: the alert also sounds when it never connected at all. */
+        private const val FIRST_CONNECT_ALERT_AFTER_MS = 60_000L
+        private const val STOPPED_TEXT = "BabyCam stopped watching – open the app to resume"
 
         private val _state = MutableStateFlow(State())
         val state: StateFlow<State> = _state.asStateFlow()
@@ -101,7 +104,18 @@ class ViewerService : Service() {
         }
 
         fun stop(ctx: Context) {
+            WatchMarker.clear(ctx)
             ctx.stopService(Intent(ctx, ViewerService::class.java))
+        }
+
+        /**
+         * Called when the app's screen opens: if the viewer was watching but its process was killed
+         * and not restarted, say so loudly instead of leaving the parent with a silent monitor.
+         */
+        fun warnIfKilled(ctx: Context) {
+            if (instance != null || WatchMarker.get(ctx) == null) return
+            WatchMarker.clear(ctx)
+            Notifications.alert(ctx, ALERT_ID, "BabyCam stopped watching", STOPPED_TEXT)
         }
 
         fun setMuted(muted: Boolean) {
@@ -148,6 +162,14 @@ class ViewerService : Service() {
     private var alertShown = false
     private var alertedProblem: String? = null
 
+    /** The camera this service is working on; alerts stay quiet while it is still being paired. */
+    @Volatile
+    private var target: Target? = null
+
+    /** Bumped for every new connection loop, so a cancelled old loop cannot touch the new one's state. */
+    @Volatile
+    private var round = 0
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -155,16 +177,30 @@ class ViewerService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // A null intent means the system restarted us after killing the process: resume the camera we watched.
+        val restarted = intent == null
+        val resumeId = if (restarted) WatchMarker.get(this) else null
+        if (restarted && resumeId == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         try {
             startForeground(NOTIF_ID, notification("Connecting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } catch (e: Exception) {
             Log.e(TAG, "startForeground failed", e)
-            fatal("Could not start viewer: ${e.message}")
+            if (restarted) {
+                // Android 12+ may refuse a foreground service started from the background.
+                WatchMarker.clear(this)
+                Notifications.alert(this, ALERT_ID, "BabyCam stopped watching", STOPPED_TEXT)
+                stopSelf()
+            } else {
+                fatal("Could not start viewer: ${e.message}")
+            }
             return START_NOT_STICKY
         }
 
         val pairRaw = intent?.getStringExtra(EXTRA_PAIR)
-        val cameraId = intent?.getStringExtra(EXTRA_CAMERA_ID)
+        val cameraId = intent?.getStringExtra(EXTRA_CAMERA_ID) ?: resumeId
         val target = when {
             pairRaw != null -> PairingPayload.parse(pairRaw).fold(
                 onSuccess = { Target(it.id, it) },
@@ -175,6 +211,9 @@ class ViewerService : Service() {
         }
 
         instance = this
+        this.target = target
+        // Remember a paired camera so a killed viewer can come back; a pairing is remembered once it succeeds.
+        if (target.payload == null) WatchMarker.set(this, target.cameraId) else WatchMarker.clear(this)
         Rtc.init(applicationContext)
         locks.acquire()
         network.start()
@@ -189,18 +228,20 @@ class ViewerService : Service() {
         clearAlerts()
         startWatchdog()
         startLoop(target)
-        return START_NOT_STICKY
+        // Sticky: if the system kills the process, it restarts the service with a null intent.
+        return START_STICKY
     }
 
     private fun startLoop(target: Target) {
         job?.cancel()
+        val myRound = ++round
         job = scope.launch {
             var backoff = 1000L
             while (isActive) {
                 streamedThisRound = false
                 lastFailure = null
                 try {
-                    runOnce(target)
+                    runOnce(target, myRound)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: FatalError) {
@@ -265,7 +306,7 @@ class ViewerService : Service() {
     }
 
     /** One connection attempt; returns when the connection ends. */
-    private suspend fun runOnce(target: Target) {
+    private suspend fun runOnce(target: Target, myRound: Int) {
         val pairing = target.payload
         val key: ByteArray
         val addresses = ArrayList<Pair<String, Int>>()
@@ -299,6 +340,7 @@ class ViewerService : Service() {
             if (pairing != null) {
                 PairingStore.upsertCamera(Peer(target.cameraId, res.cameraName, Crypto.b64(res.longKey), c.address.first, c.address.second))
                 target.payload = null // later reconnects use the stored key
+                if (round == myRound) WatchMarker.set(this, target.cameraId)
             } else {
                 PairingStore.updateCameraAddress(target.cameraId, c.address.first, c.address.second, res.cameraName)
             }
@@ -314,6 +356,7 @@ class ViewerService : Service() {
                 send = { m -> synchronized(sendLock) { client.sendSafe(channel.seal(m.encode())) } },
                 listener = object : ViewerSession.Listener {
                     override fun onConnected() {
+                        if (round != myRound) return
                         streamedThisRound = true
                         scope.launch {
                             everStreamed = true
@@ -321,20 +364,26 @@ class ViewerService : Service() {
                         }
                     }
                     override fun onFailed(reason: String) {
+                        if (round != myRound) {
+                            runCatching { client.close() }
+                            return
+                        }
                         lastFailure = reason
                         _state.update { it.copy(message = reason) }
                         runCatching { client.close() }
                     }
                     override fun onAudioLevel(level: Float) {
+                        if (round != myRound) return
                         _state.update { it.copy(audioLevel = level) }
                     }
                     override fun onVideoStalled(stalled: Boolean) {
+                        if (round != myRound) return
                         _state.update { it.copy(videoStalled = stalled) }
                     }
                 },
                 initiallyMuted = _state.value.muted,
             )
-            session = viewerSession
+            if (round == myRound) session = viewerSession
 
             for (raw in client.incoming) {
                 val body = channel.open(raw) ?: throw IOException("Rejected unauthenticated message")
@@ -342,20 +391,24 @@ class ViewerService : Service() {
                 when (m.t) {
                     Msg.BYE -> break
                     Msg.BATTERY -> {
+                        if (round != myRound) continue
                         val level = m.lvl ?: continue
                         _state.update { it.copy(cameraBattery = level.coerceIn(0, 100), cameraCharging = m.chg == true) }
                     }
-                    Msg.CAM_STATUS -> _state.update { it.copy(cameraProblem = m.reason?.take(120)) }
+                    Msg.CAM_STATUS -> if (round == myRound) _state.update { it.copy(cameraProblem = m.reason?.take(120)) }
                     else -> viewerSession.onSignal(m)
                 }
             }
         } finally {
-            session = null
+            // A cancelled old loop must not clear the session or state of the loop that replaced it.
+            if (session === viewerSession) session = null
             viewerSession?.close()
             runCatching { client.close() }
-            // Don't show a stale battery level while reconnecting.
-            _state.update {
-                it.copy(audioLevel = 0f, cameraBattery = null, cameraCharging = false, videoStalled = false, cameraProblem = null)
+            if (round == myRound) {
+                // Don't show a stale battery level while reconnecting.
+                _state.update {
+                    it.copy(audioLevel = 0f, cameraBattery = null, cameraCharging = false, videoStalled = false, cameraProblem = null)
+                }
             }
         }
     }
@@ -379,13 +432,18 @@ class ViewerService : Service() {
         }
     }
 
-    /** Sounds an alert once the monitor has been down or frozen for [ALERT_AFTER_MS]; clears it on recovery. */
+    /**
+     * Sounds an alert once the monitor has been down or frozen for [ALERT_AFTER_MS], or has not connected
+     * at all for [FIRST_CONNECT_ALERT_AFTER_MS]; clears it on recovery. Quiet while a QR pairing is running.
+     */
     private fun checkAlerts() {
         val st = _state.value
         val name = st.cameraName ?: "the camera"
         val trouble = st.status != Status.STREAMING || st.videoStalled
+        val pairing = target?.payload != null
+        val alertAfter = if (everStreamed) ALERT_AFTER_MS else FIRST_CONNECT_ALERT_AFTER_MS
         val now = SystemClock.elapsedRealtime()
-        if (!trouble || !everStreamed) {
+        if (!trouble || pairing) {
             troubleSince = 0L
             if (alertShown) {
                 Notifications.cancel(this, ALERT_ID)
@@ -393,20 +451,28 @@ class ViewerService : Service() {
             }
         } else {
             if (troubleSince == 0L) troubleSince = now
-            if (!alertShown && now - troubleSince >= ALERT_AFTER_MS) {
+            if (!alertShown && now - troubleSince >= alertAfter) {
                 alertShown = true
+                val frozen = st.videoStalled && st.status == Status.STREAMING
                 Notifications.alert(
                     this, ALERT_ID,
-                    if (st.videoStalled && st.status == Status.STREAMING) "BabyCam picture has frozen" else "BabyCam lost the camera",
-                    if (st.videoStalled && st.status == Status.STREAMING) "No new picture from $name for 30 seconds. Check the camera phone."
-                    else "Cannot reach $name for 30 seconds. Still trying to reconnect. Check the camera phone and Wi-Fi.",
+                    when {
+                        frozen -> "BabyCam picture has frozen"
+                        everStreamed -> "BabyCam lost the camera"
+                        else -> "BabyCam cannot reach the camera"
+                    },
+                    when {
+                        frozen -> "No new picture from $name for 30 seconds. Check the camera phone."
+                        everStreamed -> "Cannot reach $name for 30 seconds. Still trying to reconnect. Check the camera phone and Wi-Fi."
+                        else -> "Could not connect to $name for a minute. Still trying. Check the camera phone and Wi-Fi."
+                    },
                 )
             }
         }
         val problem = st.cameraProblem
         if (problem != alertedProblem) {
             alertedProblem = problem
-            if (problem != null) Notifications.alert(this, PROBLEM_ALERT_ID, "BabyCam camera problem", "$name: $problem")
+            if (problem != null) Notifications.alert(this, PROBLEM_ALERT_ID, "BabyCam camera problem", "$name: $problem", insistent = false)
             else Notifications.cancel(this, PROBLEM_ALERT_ID)
         }
     }
@@ -444,7 +510,10 @@ class ViewerService : Service() {
     )
 
     override fun onDestroy() {
+        // Stopped on purpose (user, fatal error): nothing to resume. A killed process never gets here.
+        WatchMarker.clear(this)
         instance = null
+        target = null
         job?.cancel()
         watchdog?.cancel()
         scope.cancel()
