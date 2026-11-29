@@ -8,17 +8,21 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import com.babycam.L10n
+import com.babycam.R
 import com.babycam.net.Discovery
 import com.babycam.net.Msg
 import com.babycam.net.SignalingClient
 import com.babycam.net.ViewerHandshake
 import com.babycam.pairing.Crypto
+import com.babycam.pairing.InvalidQrException
 import com.babycam.pairing.PairingPayload
 import com.babycam.pairing.PairingStore
 import com.babycam.pairing.Peer
 import com.babycam.rtc.ProxyVideoSink
 import com.babycam.rtc.Rtc
 import com.babycam.rtc.ViewerSession
+import com.babycam.text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,9 +83,6 @@ class ViewerService : Service() {
         private const val ALERT_AFTER_MS = 30_000L
         /** Same, before the first picture arrived: the alert also sounds when it never connected at all. */
         private const val FIRST_CONNECT_ALERT_AFTER_MS = 60_000L
-        private const val VPN_TEXT =
-            "A VPN is on. It may block the connection to the camera. Turn it off or allow local network access in the VPN app."
-        private const val STOPPED_TEXT = "BabyCam stopped watching – open the app to resume"
 
         private val _state = MutableStateFlow(State())
         val state: StateFlow<State> = _state.asStateFlow()
@@ -117,7 +118,7 @@ class ViewerService : Service() {
         fun warnIfKilled(ctx: Context) {
             if (instance != null || WatchMarker.get(ctx) == null) return
             WatchMarker.clear(ctx)
-            Notifications.alert(ctx, ALERT_ID, "BabyCam stopped watching", STOPPED_TEXT)
+            Notifications.alert(ctx, ALERT_ID, L10n.str(R.string.viewer_stopped_title), L10n.str(R.string.viewer_stopped_text))
         }
 
         fun setMuted(muted: Boolean) {
@@ -187,16 +188,16 @@ class ViewerService : Service() {
             return START_NOT_STICKY
         }
         try {
-            startForeground(NOTIF_ID, notification("Connecting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            startForeground(NOTIF_ID, notification(L10n.str(R.string.notif_connecting)), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } catch (e: Exception) {
             Log.e(TAG, "startForeground failed", e)
             if (restarted) {
                 // Android 12+ may refuse a foreground service started from the background.
                 WatchMarker.clear(this)
-                Notifications.alert(this, ALERT_ID, "BabyCam stopped watching", STOPPED_TEXT)
+                Notifications.alert(this, ALERT_ID, L10n.str(R.string.viewer_stopped_title), L10n.str(R.string.viewer_stopped_text))
                 stopSelf()
             } else {
-                fatal("Could not start viewer: ${e.message}")
+                fatal(L10n.str(R.string.err_viewer_start, e.message.orEmpty()))
             }
             return START_NOT_STICKY
         }
@@ -206,7 +207,10 @@ class ViewerService : Service() {
         val target = when {
             pairRaw != null -> PairingPayload.parse(pairRaw).fold(
                 onSuccess = { Target(it.id, it) },
-                onFailure = { fatal(it.message ?: "Invalid QR code"); return START_NOT_STICKY },
+                onFailure = {
+                    fatal(L10n.str((it as? InvalidQrException)?.reason?.text ?: R.string.qr_unreadable))
+                    return START_NOT_STICKY
+                },
             )
             cameraId != null -> Target(cameraId, null)
             else -> { stopSelf(); return START_NOT_STICKY }
@@ -247,7 +251,7 @@ class ViewerService : Service() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: FatalError) {
-                    fatal(e.message ?: "Error")
+                    fatal(e.message ?: L10n.str(R.string.error))
                     return@launch
                 } catch (e: Exception) {
                     Log.w(TAG, "connection ended", e)
@@ -255,14 +259,14 @@ class ViewerService : Service() {
                 }
                 if (streamedThisRound) backoff = 1000L
                 val wifi = network.hasLan
-                val retryIn = "retrying in ${backoff / 1000}s"
+                val seconds = (backoff / 1000).toInt()
                 setStatus(
                     Status.RECONNECTING,
                     when {
-                        !wifi -> "Waiting for Wi-Fi…"
-                        VpnWatcher.active.value -> VPN_TEXT
-                        lastFailure != null -> "${lastFailure!!.trimEnd('.')} – $retryIn"
-                        else -> "Camera unavailable – $retryIn"
+                        !wifi -> L10n.str(R.string.viewer_waiting_wifi)
+                        VpnWatcher.active.value -> L10n.str(R.string.viewer_vpn)
+                        lastFailure != null -> L10n.str(R.string.viewer_failure_retry, lastFailure!!.trimEnd('.'), seconds)
+                        else -> L10n.str(R.string.viewer_unavailable_retry, seconds)
                     },
                 )
                 // Sleep for the backoff, but retry at once when a Wi-Fi network appears or changes.
@@ -302,8 +306,7 @@ class ViewerService : Service() {
                 throw FatalError(errorText(challenge.reason, pairing))
             }
             val res = hs.onChallenge(challenge) ?: throw FatalError(
-                if (pairing) "Pairing failed: this QR code is outdated. Scan the code currently shown on the camera."
-                else "The camera could not prove its identity. Unpair and pair it again."
+                L10n.str(if (pairing) R.string.viewer_qr_outdated else R.string.viewer_identity_failed)
             )
             client.sendSafe(res.auth.encode())
             val ok = client.receiveMsg()
@@ -329,7 +332,7 @@ class ViewerService : Service() {
             addresses += pairing.ip to pairing.port
         } else {
             val peer = PairingStore.camera(target.cameraId)
-                ?: throw FatalError("This camera is not paired any more. Scan its QR code again.")
+                ?: throw FatalError(L10n.str(R.string.viewer_not_paired))
             key = peer.keyBytes
             if (peer.ip != null && peer.port != null) addresses += peer.ip to peer.port
         }
@@ -341,11 +344,11 @@ class ViewerService : Service() {
         }
         if (conn == null) {
             // Also when pairing: the QR address can be wrong if the camera has several networks.
-            setStatus(Status.SEARCHING, "Looking for the camera on your network…")
+            setStatus(Status.SEARCHING, L10n.str(R.string.viewer_searching_network))
             val found = Discovery.find(this, target.cameraId, SEARCH_TIMEOUT_MS)
             if (found != null) conn = tryAddress(found, target, key, pairing != null)
         }
-        val c = conn ?: throw IOException("Camera not reachable. Is it running and on the same Wi-Fi?")
+        val c = conn ?: throw IOException(L10n.str(R.string.viewer_not_reachable))
         val client = c.client
         val res = c.res
 
@@ -428,9 +431,9 @@ class ViewerService : Service() {
     }
 
     private fun errorText(reason: String?, pairing: Boolean) = when (reason) {
-        Msg.ERR_UNKNOWN -> "The camera does not know this phone any more. Pair it again by scanning its QR code."
-        Msg.ERR_AUTH -> if (pairing) "Pairing failed: this QR code is outdated. Scan the current code." else "Authentication failed. Pair the camera again."
-        else -> "The camera refused the connection (${reason ?: "unknown"})."
+        Msg.ERR_UNKNOWN -> L10n.str(R.string.viewer_unknown_phone)
+        Msg.ERR_AUTH -> L10n.str(if (pairing) R.string.viewer_auth_pairing else R.string.viewer_auth)
+        else -> L10n.str(R.string.viewer_refused, reason ?: L10n.str(R.string.unknown))
     }
 
     // ---- Alerts ----
@@ -452,7 +455,7 @@ class ViewerService : Service() {
      */
     private fun checkAlerts() {
         val st = _state.value
-        val name = st.cameraName ?: "the camera"
+        val name = st.cameraName ?: L10n.str(R.string.viewer_the_camera)
         val trouble = st.status != Status.STREAMING || st.videoStalled
         val pairing = target?.payload != null
         val alertAfter = if (everStreamed) ALERT_AFTER_MS else FIRST_CONNECT_ALERT_AFTER_MS
@@ -471,14 +474,14 @@ class ViewerService : Service() {
                 Notifications.alert(
                     this, ALERT_ID,
                     when {
-                        frozen -> "BabyCam picture has frozen"
-                        everStreamed -> "BabyCam lost the camera"
-                        else -> "BabyCam cannot reach the camera"
+                        frozen -> L10n.str(R.string.alert_frozen_title)
+                        everStreamed -> L10n.str(R.string.alert_lost_title)
+                        else -> L10n.str(R.string.alert_unreachable_title)
                     },
                     when {
-                        frozen -> "No new picture from $name for 30 seconds. Check the camera phone."
-                        everStreamed -> "Cannot reach $name for 30 seconds. Still trying to reconnect. Check the camera phone and Wi-Fi."
-                        else -> "Could not connect to $name for a minute. Still trying. Check the camera phone and Wi-Fi."
+                        frozen -> L10n.str(R.string.alert_frozen_text, name)
+                        everStreamed -> L10n.str(R.string.alert_lost_text, name)
+                        else -> L10n.str(R.string.alert_unreachable_text, name)
                     },
                 )
             }
@@ -486,7 +489,10 @@ class ViewerService : Service() {
         val problem = st.cameraProblem
         if (problem != alertedProblem) {
             alertedProblem = problem
-            if (problem != null) Notifications.alert(this, PROBLEM_ALERT_ID, "BabyCam camera problem", "$name: $problem", insistent = false)
+            if (problem != null) Notifications.alert(
+                this, PROBLEM_ALERT_ID, L10n.str(R.string.alert_problem_title),
+                L10n.str(R.string.alert_problem_text, name, problem), insistent = false,
+            )
             else Notifications.cancel(this, PROBLEM_ALERT_ID)
         }
     }
@@ -501,23 +507,23 @@ class ViewerService : Service() {
     private fun setStatus(s: Status, message: String?) {
         _state.update { it.copy(status = s, message = message) }
         val text = when (s) {
-            Status.STREAMING -> "Watching ${_state.value.cameraName ?: "camera"}"
-            Status.RECONNECTING -> "Connection lost – reconnecting"
-            else -> "Connecting…"
+            Status.STREAMING -> L10n.str(R.string.notif_watching, _state.value.cameraName ?: L10n.str(R.string.role_camera))
+            Status.RECONNECTING -> L10n.str(R.string.notif_reconnecting)
+            else -> L10n.str(R.string.notif_connecting)
         }
         Notifications.update(this, NOTIF_ID, notification(text))
     }
 
     private fun fatal(message: String) {
         // The monitor was working and now has stopped for good: that must not be silent.
-        if (everStreamed) Notifications.alert(this, ALERT_ID, "BabyCam stopped watching", message)
+        if (everStreamed) Notifications.alert(this, ALERT_ID, L10n.str(R.string.viewer_stopped_title), message)
         everStreamed = false
         _state.update { it.copy(active = false, status = Status.ERROR, message = message, audioLevel = 0f) }
         stopSelf()
     }
 
     private fun notification(text: String) = Notifications.build(
-        this, "BabyCam viewer", text,
+        this, L10n.str(R.string.notif_viewer_title), text,
         PendingIntent.getService(
             this, 2, Intent(this, ViewerService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         ),

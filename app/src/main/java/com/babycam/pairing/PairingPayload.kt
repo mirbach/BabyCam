@@ -24,15 +24,24 @@ data class PairingPayload(
         const val PREFIX = "BABYCAM:"
 
         fun parse(raw: String): Result<PairingPayload> = runCatching {
-            require(raw.startsWith(PREFIX)) { "This is not a BabyCam QR code." }
+            check(raw.startsWith(PREFIX), InvalidQrException.Reason.NOT_BABYCAM)
             val p = runCatching { WireJson.decodeFromString(serializer(), raw.removePrefix(PREFIX)) }
-                .getOrElse { throw IllegalArgumentException("Unreadable BabyCam QR code.") }
-            require(p.v == 1) { "This QR code is from an incompatible BabyCam version." }
-            require(Ids.valid(p.id)) { "Invalid camera id in QR code." }
-            require(p.port in 1..65535) { "Invalid port in QR code." }
-            require(LanUtils.isPrivateLiteral(p.ip)) { "The camera address is not on the local network." }
-            require(Crypto.unb64OrNull(p.s)?.size == 32) { "Invalid pairing secret in QR code." }
+                .getOrElse { throw InvalidQrException(InvalidQrException.Reason.UNREADABLE) }
+            check(p.v == 1, InvalidQrException.Reason.INCOMPATIBLE)
+            check(Ids.valid(p.id), InvalidQrException.Reason.BAD_ID)
+            check(p.port in 1..65535, InvalidQrException.Reason.BAD_PORT)
+            check(LanUtils.isPrivateLiteral(p.ip), InvalidQrException.Reason.NOT_LAN)
+            check(Crypto.unb64OrNull(p.s)?.size == 32, InvalidQrException.Reason.BAD_SECRET)
             p
         }
+
+        private fun check(ok: Boolean, reason: InvalidQrException.Reason) {
+            if (!ok) throw InvalidQrException(reason)
+        }
     }
+}
+
+/** Why a scanned code was rejected; the screens turn [reason] into text in the app's language. */
+class InvalidQrException(val reason: Reason) : IllegalArgumentException(reason.name) {
+    enum class Reason { NOT_BABYCAM, UNREADABLE, INCOMPATIBLE, BAD_ID, BAD_PORT, NOT_LAN, BAD_SECRET }
 }

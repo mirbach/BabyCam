@@ -22,10 +22,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.babycam.R
 import com.babycam.rtc.Rtc
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
@@ -59,14 +61,14 @@ fun PermissionGate(permissions: List<String>, rationale: String, content: @Compo
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            BigButton("Grant permissions", onClick = { launcher.launch(permissions.toTypedArray()) })
+            BigButton(stringResource(R.string.grant_permissions), onClick = { launcher.launch(permissions.toTypedArray()) })
             if (asked) {
                 TextButton(onClick = {
                     ctx.startActivity(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
-                }) { Text("Open app settings") }
+                }) { Text(stringResource(R.string.open_app_settings)) }
             }
         }
     }

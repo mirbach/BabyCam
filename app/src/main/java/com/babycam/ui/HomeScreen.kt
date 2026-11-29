@@ -15,28 +15,44 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.babycam.AppLanguage
 import com.babycam.R
 import com.babycam.pairing.PairingStore
 import com.babycam.service.CameraStreamService
@@ -62,33 +78,34 @@ fun HomeScreen(onCamera: () -> Unit, onViewer: () -> Unit, onOpenWatch: () -> Un
                 ) {
                     Icon(painterResource(R.drawable.ic_moon), null, tint = c.primary, modifier = Modifier.size(24.dp))
                 }
-                Column {
-                    Text("BabyCam", style = MaterialTheme.typography.titleLarge)
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "This phone: ${PairingStore.deviceName}",
+                        stringResource(R.string.home_this_phone, PairingStore.deviceName),
                         style = MaterialTheme.typography.bodySmall,
                         color = c.onSurfaceVariant,
                     )
                 }
+                LanguageButton()
             }
             Text(
-                "How should this phone help?",
+                stringResource(R.string.home_question),
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(top = 8.dp),
             )
             RoleCard(
                 icon = R.drawable.ic_videocam,
-                title = "Camera",
-                description = "Place near the baby. Streams video and sound to your paired phones.",
-                badge = if (cam.running) "Running" else null,
+                title = stringResource(R.string.role_camera),
+                description = stringResource(R.string.role_camera_desc),
+                badge = if (cam.running) stringResource(R.string.badge_running) else null,
                 highlighted = true,
                 onClick = onCamera,
             )
             RoleCard(
                 icon = R.drawable.ic_smartphone,
-                title = "Viewer",
-                description = "Watch and listen to a paired camera.",
-                badge = if (viewer.active) "Watching" else null,
+                title = stringResource(R.string.role_viewer),
+                description = stringResource(R.string.role_viewer_desc),
+                badge = if (viewer.active) stringResource(R.string.badge_watching) else null,
                 highlighted = false,
                 onClick = if (viewer.active) onOpenWatch else onViewer,
             )
@@ -96,13 +113,89 @@ fun HomeScreen(onCamera: () -> Unit, onViewer: () -> Unit, onOpenWatch: () -> Un
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(painterResource(R.drawable.ic_lock), null, tint = c.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 Text(
-                    "Stays on your Wi-Fi. Video and sound never leave your home.",
+                    stringResource(R.string.home_privacy),
                     style = MaterialTheme.typography.bodySmall,
                     color = c.onSurfaceVariant,
                 )
             }
         }
     }
+}
+
+/** Round pill in the header showing the app language; opens the language picker. */
+@Composable
+private fun LanguageButton() {
+    val c = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    // Changing the language recreates the screen, so reading it once is enough.
+    val current = remember { AppLanguage.current() }
+    Surface(
+        onClick = { open = true },
+        shape = CircleShape,
+        color = c.surfaceContainerHigh,
+        contentColor = c.onSurface,
+        modifier = Modifier.height(44.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_language), stringResource(R.string.language_change),
+                tint = c.primary, modifier = Modifier.size(18.dp),
+            )
+            Text(
+                stringResource(if (current == AppLanguage.SYSTEM) R.string.language_system_short else current.label),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+    if (open) {
+        LanguageDialog(
+            current = current,
+            onPick = {
+                open = false
+                if (it != current) AppLanguage.set(it)
+            },
+            onDismiss = { open = false },
+        )
+    }
+}
+
+@Composable
+private fun LanguageDialog(current: AppLanguage, onPick: (AppLanguage) -> Unit, onDismiss: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = c.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.extraLarge,
+        icon = { Icon(painterResource(R.drawable.ic_language), null, tint = c.primary) },
+        title = { Text(stringResource(R.string.language)) },
+        text = {
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppLanguage.entries.forEach { lang ->
+                    val selected = lang == current
+                    Row(
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                            .background(if (selected) c.secondaryContainer else Color.Transparent)
+                            .selectable(selected = selected, role = Role.RadioButton, onClick = { onPick(lang) })
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(selectedColor = c.primary, unselectedColor = c.outline),
+                        )
+                        Text(stringResource(lang.label), style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 @Composable

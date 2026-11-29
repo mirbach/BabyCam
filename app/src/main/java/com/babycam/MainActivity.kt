@@ -2,14 +2,15 @@ package com.babycam
 
 import android.media.AudioManager
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.babycam.service.Notifications
 import com.babycam.service.ViewerService
 import com.babycam.ui.BabyCamTheme
 import com.babycam.ui.CameraScreen
@@ -18,11 +19,14 @@ import com.babycam.ui.ScanScreen
 import com.babycam.ui.ViewerListScreen
 import com.babycam.ui.WatchScreen
 
-class MainActivity : ComponentActivity() {
+/** AppCompat, so the in-app language (and right-to-left layout for Arabic) also works on Android 12. */
+class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         volumeControlStream = AudioManager.STREAM_MUSIC
+        // Re-labels the notification channels after a language change.
+        Notifications.ensureChannel(this)
         // The viewer was watching but its process was killed and not brought back: warn loudly.
         runCatching { ViewerService.warnIfKilled(this) }
         setContent {

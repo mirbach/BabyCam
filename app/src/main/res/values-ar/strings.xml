@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- General -->
+    <string name="back">رجوع</string>
+    <string name="cancel">إلغاء</string>
+    <string name="error">خطأ</string>
+    <string name="unknown">غير معروف</string>
+    <string name="grant_permissions">منح الأذونات</string>
+    <string name="open_app_settings">فتح إعدادات التطبيق</string>
+
+    <!-- Language -->
+    <string name="language">اللغة</string>
+    <string name="language_change">تغيير اللغة</string>
+    <string name="language_system">لغة النظام</string>
+    <string name="language_system_short">تلقائي</string>
+
+    <!-- Home -->
+    <string name="home_this_phone">هذا الهاتف: %1$s</string>
+    <string name="home_question">كيف سيساعد هذا الهاتف؟</string>
+    <string name="role_camera">الكاميرا</string>
+    <string name="role_camera_desc">ضعه بالقرب من الطفل. يبث الصورة والصوت إلى هواتفك المقترنة.</string>
+    <string name="role_viewer">المشاهِد</string>
+    <string name="role_viewer_desc">شاهد واستمع إلى كاميرا مقترنة.</string>
+    <string name="badge_running">قيد التشغيل</string>
+    <string name="badge_watching">قيد المشاهدة</string>
+    <string name="home_privacy">يبقى على شبكة Wi-Fi الخاصة بك. الصورة والصوت لا يغادران منزلك أبدًا.</string>
+
+    <!-- Wi-Fi name -->
+    <string name="wifi_connected_to">متصل بشبكة Wi-Fi ‏%1$s</string>
+    <string name="wifi_name_hidden">اسم شبكة Wi-Fi مخفي</string>
+    <string name="wifi_show">إظهار</string>
+    <string name="wifi_location_off">اسم شبكة Wi-Fi مخفي · شغّل الموقع</string>
+    <string name="wifi_none">غير متصل بشبكة Wi-Fi</string>
+    <string name="wifi_other_lan">نقطة اتصال أو شبكة سلكية</string>
+    <string name="wifi_dialog_title">إظهار اسم شبكة Wi-Fi؟</string>
+    <string name="wifi_dialog_text">لا يُخبر Android التطبيقات باسم شبكة Wi-Fi إلا إذا كان لديها إذن الوصول إلى الموقع. يستخدمه BabyCam فقط لإظهار اسم الشبكة، حتى تتأكد من أن الهاتفين على شبكة Wi-Fi نفسها. لا يستخدم موقعك ولا يحفظه أبدًا.\n\nإذا سألك Android، فاختر «دقيق».</string>
+    <string name="wifi_dialog_allow">سماح</string>
+    <string name="wifi_dialog_not_now">ليس الآن</string>
+    <string name="wifi_dialog_location_off_title">الموقع متوقف</string>
+    <string name="wifi_dialog_location_off_text">يُخفي Android اسم شبكة Wi-Fi ما دام الموقع متوقفًا. شغّله من الإعدادات لترى الشبكة المتصل بها هذا الهاتف.</string>
+    <string name="wifi_dialog_open_settings">فتح الإعدادات</string>
+
+    <!-- Camera screen -->
+    <string name="pill_on_air">بث مباشر</string>
+    <string name="pill_ready">جاهز</string>
+    <string name="camera_permission_rationale">يحتاج BabyCam إلى الكاميرا والميكروفون لبث الصورة والصوت إلى هاتف المشاهدة.</string>
+    <string name="camera_vpn_warning">شبكة VPN مفعّلة. قد لا يتمكن المشاهدون من الاتصال. أوقفها أو اسمح بالوصول إلى الشبكة المحلية في تطبيق VPN.</string>
+    <string name="camera_preview">معاينة</string>
+    <string name="camera_switch">تبديل الكاميرا</string>
+    <string name="camera_dim">تعتيم الشاشة</string>
+    <string name="paired_viewers">المشاهدون المقترنون</string>
+    <string name="watching_now">يشاهد الآن</string>
+    <string name="not_connected">غير متصل</string>
+    <string name="unpair_named">إلغاء اقتران %1$s</string>
+    <string name="camera_stop">إيقاف الكاميرا</string>
+    <string name="camera_background_hint">يمكنك قفل هذا الهاتف: يستمر البث في الخلفية حتى تضغط إيقاف (في الإشعار أيضًا). أبقِه موصولًا بالشاحن في الجلسات الطويلة.</string>
+    <string name="pair_title">إقران مشاهِد</string>
+    <string name="pair_no_wifi">غير متصل بشبكة Wi-Fi. اتصل بالشبكة نفسها التي يتصل بها هاتف المشاهدة.</string>
+    <string name="pair_qr_description">رمز QR للإقران</string>
+    <string name="pair_instructions">على الهاتف الآخر افتح المشاهِد ← إقران كاميرا وامسح هذا الرمز.</string>
+    <string name="pair_hide_code">إخفاء الرمز</string>
+    <string name="pair_show_code">إظهار رمز الإقران</string>
+    <string name="camera_starting">جارٍ تشغيل الكاميرا…</string>
+    <string name="camera_waiting">الكاميرا تعمل، بانتظار مشاهِد</string>
+    <string name="camera_streaming_to">يبث إلى %1$s</string>
+    <string name="camera_dim_wake">جارٍ البث · انقر للتنبيه</string>
+    <string name="camera_allow_unrestricted">السماح بالعمل دون قيود (موصى به)</string>
+
+    <!-- Watch screen -->
+    <string name="watch_live">%1$s · مباشر</string>
+    <string name="watch_frozen">تجمّدت الصورة. تحقق من هاتف الكاميرا.</string>
+    <string name="watch_mute">كتم الصوت</string>
+    <string name="watch_unmute">إلغاء الكتم</string>
+    <string name="watch_stop">إيقاف المشاهدة</string>
+    <string name="watch_vpn">شبكة VPN مفعّلة – إذا انقطعت الصورة، أوقفها أو اسمح بالوصول إلى الشبكة المحلية.</string>
+    <string name="watch_muted">الصوت مكتوم.</string>
+    <string name="watch_lock_hint">اقفل الهاتف لمواصلة الاستماع.</string>
+    <string name="watch_battery">بطارية الكاميرا %1$d بالمئة</string>
+    <string name="watch_battery_charging">بطارية الكاميرا %1$d بالمئة، قيد الشحن</string>
+    <string name="watch_battery_low">بطارية الكاميرا %1$d بالمئة، منخفضة</string>
+    <string name="watch_battery_percent">%1$d٪</string>
+    <string name="watch_allow_unrestricted">اسمح بالعمل دون قيود، حتى لا يتوقف الهاتف عن الاستماع أثناء الليل</string>
+    <string name="watch_sound">الصوت</string>
+    <string name="status_not_connected">غير متصل</string>
+    <string name="status_connecting">جارٍ الاتصال بالكاميرا…</string>
+    <string name="status_searching">جارٍ البحث عن الكاميرا…</string>
+    <string name="status_authenticating">جارٍ التحقق من الكاميرا…</string>
+    <string name="status_negotiating">جارٍ بدء الفيديو…</string>
+    <string name="status_reconnecting">جارٍ إعادة الاتصال…</string>
+
+    <!-- Viewer list -->
+    <string name="pair_camera">إقران كاميرا</string>
+    <string name="no_cameras">لا توجد كاميرات مقترنة بعد</string>
+    <string name="no_cameras_hint">على الهاتف الآخر اختر الكاميرا، ثم انقر هنا على إقران كاميرا وامسح رمز QR الظاهر عليه.</string>
+    <string name="your_cameras">كاميراتك</string>
+    <string name="tap_to_watch">انقر للمشاهدة</string>
+    <string name="tap_to_watch_last_seen">انقر للمشاهدة · آخر ظهور على %1$s</string>
+    <string name="unpair_question">إلغاء اقتران %1$s؟</string>
+    <string name="unpair_text">ستحتاج إلى مسح رمز QR الخاص بها مرة أخرى لمشاهدتها.</string>
+    <string name="unpair">إلغاء الاقتران</string>
+
+    <!-- Scan screen -->
+    <string name="scan_title">مسح رمز الإقران</string>
+    <string name="scan_permission_rationale">الكاميرا مطلوبة لمسح رمز QR للإقران.</string>
+    <string name="scan_hint">وجّه الكاميرا إلى رمز QR الظاهر على هاتف الكاميرا</string>
+    <string name="qr_not_babycam">هذا ليس رمز QR خاصًا بـ BabyCam.</string>
+    <string name="qr_unreadable">تعذّرت قراءة رمز QR الخاص بـ BabyCam.</string>
+    <string name="qr_incompatible">رمز QR هذا من إصدار غير متوافق من BabyCam.</string>
+    <string name="qr_bad_id">معرّف الكاميرا في رمز QR غير صالح.</string>
+    <string name="qr_bad_port">المنفذ في رمز QR غير صالح.</string>
+    <string name="qr_not_lan">عنوان الكاميرا ليس على الشبكة المحلية.</string>
+    <string name="qr_bad_secret">مفتاح الإقران في رمز QR غير صالح.</string>
+
+    <!-- Notifications -->
+    <string name="channel_status">حالة الكاميرا والمشاهِد</string>
+    <string name="channel_status_desc">يظهر أثناء بث BabyCam أو استماعه</string>
+    <string name="channel_alarm">إنذارات المراقبة</string>
+    <string name="channel_alarm_desc">يرن كالمنبّه عندما يفقد المشاهِد الكاميرا، حتى لا يمرّ توقف المراقبة دون أن تلاحظه</string>
+    <string name="notif_stop">إيقاف</string>
+    <string name="notif_camera_title">كاميرا BabyCam تعمل</string>
+    <string name="notif_camera_waiting">بانتظار مشاهِد</string>
+    <plurals name="notif_camera_streaming">
+        <item quantity="zero">يبث إلى %1$d مشاهد</item>
+        <item quantity="one">يبث إلى مشاهِد واحد</item>
+        <item quantity="two">يبث إلى مشاهدَين</item>
+        <item quantity="few">يبث إلى %1$d مشاهدين</item>
+        <item quantity="many">يبث إلى %1$d مشاهدًا</item>
+        <item quantity="other">يبث إلى %1$d مشاهد</item>
+    </plurals>
+    <string name="notif_viewer_title">مشاهِد BabyCam</string>
+    <string name="notif_connecting">جارٍ الاتصال…</string>
+    <string name="notif_watching">مشاهدة %1$s</string>
+    <string name="notif_reconnecting">انقطع الاتصال – جارٍ إعادة الاتصال</string>
+
+    <!-- Camera service -->
+    <string name="err_camera_service">تعذّر تشغيل خدمة الكاميرا: %1$s</string>
+    <string name="err_camera_start">تعذّر تشغيل الكاميرا: %1$s</string>
+    <string name="err_server">خطأ في خادم الشبكة: %1$s. ارجع وشغّل الكاميرا مرة أخرى.</string>
+    <string name="problem_mic_in_use">الميكروفون يستخدمه تطبيق آخر (مثل مكالمة هاتفية)، لذلك لا يوجد صوت</string>
+    <string name="problem_camera_error">خطأ في الكاميرا – جارٍ إعادة تشغيلها</string>
+    <string name="problem_camera_in_use">الكاميرا يستخدمها تطبيق آخر – بانتظار تحريرها</string>
+    <string name="problem_camera_frozen">توقفت الكاميرا عن إرسال الصور – جارٍ إعادة تشغيلها</string>
+    <string name="problem_camera_restart_failed">تعذّرت إعادة تشغيل الكاميرا – جارٍ المحاولة مجددًا</string>
+    <string name="err_no_camera">لم يتم العثور على كاميرا في هذا الجهاز</string>
+
+    <!-- Viewer service -->
+    <string name="viewer_vpn">شبكة VPN مفعّلة. قد تحجب الاتصال بالكاميرا. أوقفها أو اسمح بالوصول إلى الشبكة المحلية في تطبيق VPN.</string>
+    <string name="viewer_stopped_title">توقف BabyCam عن المشاهدة</string>
+    <string name="viewer_stopped_text">توقف BabyCam عن المشاهدة – افتح التطبيق للمتابعة</string>
+    <string name="err_viewer_start">تعذّر تشغيل المشاهِد: %1$s</string>
+    <string name="viewer_waiting_wifi">بانتظار شبكة Wi-Fi…</string>
+    <string name="viewer_failure_retry">%1$s – إعادة المحاولة خلال %2$d ث</string>
+    <string name="viewer_unavailable_retry">الكاميرا غير متاحة – إعادة المحاولة خلال %1$d ث</string>
+    <string name="viewer_qr_outdated">فشل الإقران: رمز QR هذا قديم. امسح الرمز الظاهر حاليًا على الكاميرا.</string>
+    <string name="viewer_identity_failed">لم تتمكن الكاميرا من إثبات هويتها. ألغِ الاقتران ثم أقرنها مجددًا.</string>
+    <string name="viewer_not_paired">هذه الكاميرا لم تعد مقترنة. امسح رمز QR الخاص بها مرة أخرى.</string>
+    <string name="viewer_searching_network">جارٍ البحث عن الكاميرا على شبكتك…</string>
+    <string name="viewer_not_reachable">تعذّر الوصول إلى الكاميرا. هل هي قيد التشغيل وعلى شبكة Wi-Fi نفسها؟</string>
+    <string name="viewer_unknown_phone">لم تعد الكاميرا تتعرف على هذا الهاتف. أقرنها مجددًا بمسح رمز QR الخاص بها.</string>
+    <string name="viewer_auth_pairing">فشل الإقران: رمز QR هذا قديم. امسح الرمز الحالي.</string>
+    <string name="viewer_auth">فشلت المصادقة. أقرن الكاميرا مجددًا.</string>
+    <string name="viewer_refused">رفضت الكاميرا الاتصال (%1$s).</string>
+    <string name="viewer_the_camera">الكاميرا</string>
+    <string name="alert_frozen_title">تجمّدت صورة BabyCam</string>
+    <string name="alert_lost_title">فقد BabyCam الاتصال بالكاميرا</string>
+    <string name="alert_unreachable_title">لا يستطيع BabyCam الوصول إلى الكاميرا</string>
+    <string name="alert_frozen_text">لا توجد صورة جديدة من %1$s منذ 30 ثانية. تحقق من هاتف الكاميرا.</string>
+    <string name="alert_lost_text">تعذّر الوصول إلى %1$s منذ 30 ثانية. لا تزال محاولة إعادة الاتصال مستمرة. تحقق من هاتف الكاميرا وشبكة Wi-Fi.</string>
+    <string name="alert_unreachable_text">تعذّر الاتصال بـ %1$s منذ دقيقة. لا تزال المحاولة مستمرة. تحقق من هاتف الكاميرا وشبكة Wi-Fi.</string>
+    <string name="alert_problem_title">مشكلة في كاميرا BabyCam</string>
+    <string name="alert_problem_text">%1$s: %2$s</string>
+    <string name="rtc_create_failed">تعذّر إنشاء اتصال WebRTC</string>
+    <string name="rtc_blocked">تعذّر بدء الفيديو. قد تمنع شبكة Wi-Fi هذه الأجهزة من الاتصال ببعضها مباشرة.</string>
+    <string name="rtc_lost">انقطع الاتصال بالكاميرا</string>
+    <string name="rtc_failed">فشل الاتصال بالكاميرا</string>
+    <string name="rtc_negotiation_failed">فشل إعداد الاتصال</string>
+</resources>

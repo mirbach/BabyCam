@@ -2,6 +2,8 @@ package com.babycam.rtc
 
 import android.content.Context
 import android.util.Log
+import com.babycam.L10n
+import com.babycam.R
 import com.babycam.net.LanUtils
 import com.babycam.net.Msg
 import kotlinx.coroutines.CoroutineScope
@@ -60,9 +62,9 @@ class CameraStreamer(ctx: Context, private val onProblem: (String?) -> Unit = {}
     private var restartDelayMs = RESTART_MIN_MS
 
     private val cameraEvents = object : CameraVideoCapturer.CameraEventsHandler {
-        override fun onCameraError(error: String?) = scheduleRestart("Camera error – restarting the camera")
-        override fun onCameraDisconnected() = scheduleRestart("The camera is in use by another app – waiting for it")
-        override fun onCameraFreezed(error: String?) = scheduleRestart("Camera stopped sending pictures – restarting it")
+        override fun onCameraError(error: String?) = scheduleRestart(L10n.str(R.string.problem_camera_error))
+        override fun onCameraDisconnected() = scheduleRestart(L10n.str(R.string.problem_camera_in_use))
+        override fun onCameraFreezed(error: String?) = scheduleRestart(L10n.str(R.string.problem_camera_frozen))
         override fun onCameraOpening(cameraName: String?) {}
         override fun onFirstFrameAvailable() {
             scope.launch {
@@ -77,7 +79,7 @@ class CameraStreamer(ctx: Context, private val onProblem: (String?) -> Unit = {}
         val enumerator = Camera2Enumerator(ctx)
         val names = enumerator.deviceNames
         val name = names.firstOrNull { enumerator.isBackFacing(it) } ?: names.firstOrNull()
-            ?: throw IllegalStateException("No camera found on this device")
+            ?: throw IllegalStateException(L10n.str(R.string.err_no_camera))
         capturer = enumerator.createCapturer(name, cameraEvents)
         capturer.initialize(surfaceHelper, ctx.applicationContext, videoSource.capturerObserver)
         capturer.startCapture(WIDTH, HEIGHT, FPS)
@@ -160,7 +162,7 @@ class CameraStreamer(ctx: Context, private val onProblem: (String?) -> Unit = {}
                 Log.i(TAG, "restarting capture")
                 runCatching { capturer.stopCapture() }
                 runCatching { capturer.startCapture(WIDTH, HEIGHT, FPS) }
-                    .onFailure { scheduleRestart("Could not restart the camera – retrying") }
+                    .onFailure { scheduleRestart(L10n.str(R.string.problem_camera_restart_failed)) }
             }
         }
     }

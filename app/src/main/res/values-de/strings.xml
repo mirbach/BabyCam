@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- General -->
+    <string name="back">Zurück</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="error">Fehler</string>
+    <string name="unknown">unbekannt</string>
+    <string name="grant_permissions">Berechtigungen erteilen</string>
+    <string name="open_app_settings">App-Einstellungen öffnen</string>
+
+    <!-- Language -->
+    <string name="language">Sprache</string>
+    <string name="language_change">Sprache ändern</string>
+    <string name="language_system">Systemsprache</string>
+    <string name="language_system_short">Auto</string>
+
+    <!-- Home -->
+    <string name="home_this_phone">Dieses Handy: %1$s</string>
+    <string name="home_question">Wie soll dieses Handy helfen?</string>
+    <string name="role_camera">Kamera</string>
+    <string name="role_camera_desc">Neben das Baby stellen. Überträgt Bild und Ton an deine gekoppelten Handys.</string>
+    <string name="role_viewer">Empfänger</string>
+    <string name="role_viewer_desc">Eine gekoppelte Kamera ansehen und anhören.</string>
+    <string name="badge_running">Läuft</string>
+    <string name="badge_watching">Aktiv</string>
+    <string name="home_privacy">Bleibt in deinem WLAN. Bild und Ton verlassen nie dein Zuhause.</string>
+
+    <!-- Wi-Fi name -->
+    <string name="wifi_connected_to">Verbunden mit WLAN %1$s</string>
+    <string name="wifi_name_hidden">WLAN-Name verborgen</string>
+    <string name="wifi_show">Anzeigen</string>
+    <string name="wifi_location_off">WLAN-Name verborgen · Standort einschalten</string>
+    <string name="wifi_none">Nicht mit einem WLAN verbunden</string>
+    <string name="wifi_other_lan">Hotspot oder Kabelnetzwerk</string>
+    <string name="wifi_dialog_title">WLAN-Namen anzeigen?</string>
+    <string name="wifi_dialog_text">Android verrät Apps den Namen deines WLANs nur, wenn sie Standortzugriff haben. BabyCam zeigt damit nur den Netzwerknamen an, damit du prüfen kannst, ob beide Handys im selben WLAN sind. Dein Standort wird nie verwendet oder gespeichert.\n\nWenn Android fragt, wähle „Genau“.</string>
+    <string name="wifi_dialog_allow">Erlauben</string>
+    <string name="wifi_dialog_not_now">Nicht jetzt</string>
+    <string name="wifi_dialog_location_off_title">Standort ist aus</string>
+    <string name="wifi_dialog_location_off_text">Android verbirgt den WLAN-Namen, solange der Standort ausgeschaltet ist. Schalte ihn in den Einstellungen ein, um zu sehen, mit welchem Netzwerk dieses Handy verbunden ist.</string>
+    <string name="wifi_dialog_open_settings">Einstellungen öffnen</string>
+
+    <!-- Camera screen -->
+    <string name="pill_on_air">Live</string>
+    <string name="pill_ready">Bereit</string>
+    <string name="camera_permission_rationale">BabyCam braucht Kamera und Mikrofon, um Bild und Ton an dein Empfänger-Handy zu senden.</string>
+    <string name="camera_vpn_warning">Ein VPN ist aktiv. Empfänger können sich eventuell nicht verbinden. Schalte es aus oder erlaube in der VPN-App den Zugriff aufs lokale Netzwerk.</string>
+    <string name="camera_preview">Vorschau</string>
+    <string name="camera_switch">Kamera wechseln</string>
+    <string name="camera_dim">Bildschirm abdunkeln</string>
+    <string name="paired_viewers">Gekoppelte Empfänger</string>
+    <string name="watching_now">Schaut gerade zu</string>
+    <string name="not_connected">Nicht verbunden</string>
+    <string name="unpair_named">%1$s entkoppeln</string>
+    <string name="camera_stop">Kamera stoppen</string>
+    <string name="camera_background_hint">Du kannst dieses Handy sperren: Die Übertragung läuft im Hintergrund weiter, bis du auf Stopp tippst (auch in der Benachrichtigung). Für lange Zeit am besten ans Ladekabel hängen.</string>
+    <string name="pair_title">Empfänger koppeln</string>
+    <string name="pair_no_wifi">Nicht mit einem WLAN verbunden. Verbinde dich mit demselben Netzwerk wie das Empfänger-Handy.</string>
+    <string name="pair_qr_description">QR-Code zum Koppeln</string>
+    <string name="pair_instructions">Öffne auf dem anderen Handy Empfänger → Kamera koppeln und scanne diesen Code.</string>
+    <string name="pair_hide_code">Code ausblenden</string>
+    <string name="pair_show_code">Kopplungscode anzeigen</string>
+    <string name="camera_starting">Kamera startet…</string>
+    <string name="camera_waiting">Kamera an, wartet auf einen Empfänger</string>
+    <string name="camera_streaming_to">Überträgt an %1$s</string>
+    <string name="camera_dim_wake">Überträgt · zum Aufwecken tippen</string>
+    <string name="camera_allow_unrestricted">Uneingeschränkt laufen lassen (empfohlen)</string>
+
+    <!-- Watch screen -->
+    <string name="watch_live">%1$s · Live</string>
+    <string name="watch_frozen">Das Bild ist eingefroren. Sieh nach dem Kamera-Handy.</string>
+    <string name="watch_mute">Stumm</string>
+    <string name="watch_unmute">Ton an</string>
+    <string name="watch_stop">Zuschauen beenden</string>
+    <string name="watch_vpn">VPN aktiv – wenn das Bild abbricht, schalte es aus oder erlaube den Zugriff aufs lokale Netzwerk.</string>
+    <string name="watch_muted">Der Ton ist stumm.</string>
+    <string name="watch_lock_hint">Sperre das Handy, um weiter zuzuhören.</string>
+    <string name="watch_battery">Kamera-Akku %1$d Prozent</string>
+    <string name="watch_battery_charging">Kamera-Akku %1$d Prozent, lädt</string>
+    <string name="watch_battery_low">Kamera-Akku %1$d Prozent, schwach</string>
+    <string name="watch_battery_percent">%1$d %%</string>
+    <string name="watch_allow_unrestricted">Uneingeschränkt laufen lassen, damit das Handy nachts nicht aufhört zuzuhören</string>
+    <string name="watch_sound">Ton</string>
+    <string name="status_not_connected">Nicht verbunden</string>
+    <string name="status_connecting">Verbinde mit der Kamera…</string>
+    <string name="status_searching">Suche die Kamera…</string>
+    <string name="status_authenticating">Prüfe die Kamera…</string>
+    <string name="status_negotiating">Starte das Video…</string>
+    <string name="status_reconnecting">Verbinde neu…</string>
+
+    <!-- Viewer list -->
+    <string name="pair_camera">Kamera koppeln</string>
+    <string name="no_cameras">Noch keine Kamera gekoppelt</string>
+    <string name="no_cameras_hint">Wähle auf dem anderen Handy Kamera, tippe dann hier auf Kamera koppeln und scanne den angezeigten QR-Code.</string>
+    <string name="your_cameras">Deine Kameras</string>
+    <string name="tap_to_watch">Zum Ansehen tippen</string>
+    <string name="tap_to_watch_last_seen">Zum Ansehen tippen · zuletzt unter %1$s</string>
+    <string name="unpair_question">%1$s entkoppeln?</string>
+    <string name="unpair_text">Um sie wieder anzusehen, musst du ihren QR-Code erneut scannen.</string>
+    <string name="unpair">Entkoppeln</string>
+
+    <!-- Scan screen -->
+    <string name="scan_title">Kopplungscode scannen</string>
+    <string name="scan_permission_rationale">Die Kamera wird gebraucht, um den QR-Code zum Koppeln zu scannen.</string>
+    <string name="scan_hint">Richte die Kamera auf den QR-Code auf dem Kamera-Handy</string>
+    <string name="qr_not_babycam">Das ist kein BabyCam-QR-Code.</string>
+    <string name="qr_unreadable">Unlesbarer BabyCam-QR-Code.</string>
+    <string name="qr_incompatible">Dieser QR-Code stammt von einer nicht kompatiblen BabyCam-Version.</string>
+    <string name="qr_bad_id">Ungültige Kamera-ID im QR-Code.</string>
+    <string name="qr_bad_port">Ungültiger Port im QR-Code.</string>
+    <string name="qr_not_lan">Die Kamera-Adresse liegt nicht im lokalen Netzwerk.</string>
+    <string name="qr_bad_secret">Ungültiger Kopplungsschlüssel im QR-Code.</string>
+
+    <!-- Notifications -->
+    <string name="channel_status">Status von Kamera und Empfänger</string>
+    <string name="channel_status_desc">Wird angezeigt, solange BabyCam überträgt oder zuhört</string>
+    <string name="channel_alarm">Monitor-Alarme</string>
+    <string name="channel_alarm_desc">Klingelt wie ein Wecker, wenn der Empfänger die Kamera verliert, damit ein stummer Monitor nie unbemerkt bleibt</string>
+    <string name="notif_stop">Stopp</string>
+    <string name="notif_camera_title">BabyCam-Kamera ist an</string>
+    <string name="notif_camera_waiting">Wartet auf einen Empfänger</string>
+    <plurals name="notif_camera_streaming">
+        <item quantity="one">Überträgt an %1$d Empfänger</item>
+        <item quantity="other">Überträgt an %1$d Empfänger</item>
+    </plurals>
+    <string name="notif_viewer_title">BabyCam-Empfänger</string>
+    <string name="notif_connecting">Verbinde…</string>
+    <string name="notif_watching">Schaue %1$s</string>
+    <string name="notif_reconnecting">Verbindung verloren – verbinde neu</string>
+
+    <!-- Camera service -->
+    <string name="err_camera_service">Kameradienst konnte nicht starten: %1$s</string>
+    <string name="err_camera_start">Kamera konnte nicht starten: %1$s</string>
+    <string name="err_server">Netzwerkfehler: %1$s. Geh zurück und starte die Kamera neu.</string>
+    <string name="problem_mic_in_use">Das Mikrofon wird von einer anderen App benutzt (zum Beispiel einem Telefonat), deshalb gibt es keinen Ton</string>
+    <string name="problem_camera_error">Kamerafehler – Kamera wird neu gestartet</string>
+    <string name="problem_camera_in_use">Die Kamera wird von einer anderen App benutzt – warte darauf</string>
+    <string name="problem_camera_frozen">Die Kamera sendet keine Bilder mehr – wird neu gestartet</string>
+    <string name="problem_camera_restart_failed">Kamera konnte nicht neu starten – neuer Versuch</string>
+    <string name="err_no_camera">Auf diesem Gerät wurde keine Kamera gefunden</string>
+
+    <!-- Viewer service -->
+    <string name="viewer_vpn">Ein VPN ist aktiv. Es kann die Verbindung zur Kamera blockieren. Schalte es aus oder erlaube in der VPN-App den Zugriff aufs lokale Netzwerk.</string>
+    <string name="viewer_stopped_title">BabyCam schaut nicht mehr zu</string>
+    <string name="viewer_stopped_text">BabyCam schaut nicht mehr zu – öffne die App, um fortzufahren</string>
+    <string name="err_viewer_start">Empfänger konnte nicht starten: %1$s</string>
+    <string name="viewer_waiting_wifi">Warte auf WLAN…</string>
+    <string name="viewer_failure_retry">%1$s – neuer Versuch in %2$d s</string>
+    <string name="viewer_unavailable_retry">Kamera nicht erreichbar – neuer Versuch in %1$d s</string>
+    <string name="viewer_qr_outdated">Koppeln fehlgeschlagen: Dieser QR-Code ist veraltet. Scanne den Code, der gerade auf der Kamera angezeigt wird.</string>
+    <string name="viewer_identity_failed">Die Kamera konnte sich nicht ausweisen. Entkoppeln und neu koppeln.</string>
+    <string name="viewer_not_paired">Diese Kamera ist nicht mehr gekoppelt. Scanne ihren QR-Code erneut.</string>
+    <string name="viewer_searching_network">Suche die Kamera in deinem Netzwerk…</string>
+    <string name="viewer_not_reachable">Kamera nicht erreichbar. Läuft sie und ist sie im selben WLAN?</string>
+    <string name="viewer_unknown_phone">Die Kamera kennt dieses Handy nicht mehr. Koppel sie neu, indem du ihren QR-Code scannst.</string>
+    <string name="viewer_auth_pairing">Koppeln fehlgeschlagen: Dieser QR-Code ist veraltet. Scanne den aktuellen Code.</string>
+    <string name="viewer_auth">Anmeldung fehlgeschlagen. Koppel die Kamera neu.</string>
+    <string name="viewer_refused">Die Kamera hat die Verbindung abgelehnt (%1$s).</string>
+    <string name="viewer_the_camera">die Kamera</string>
+    <string name="alert_frozen_title">BabyCam-Bild ist eingefroren</string>
+    <string name="alert_lost_title">BabyCam hat die Kamera verloren</string>
+    <string name="alert_unreachable_title">BabyCam erreicht die Kamera nicht</string>
+    <string name="alert_frozen_text">Seit 30 Sekunden kein neues Bild von %1$s. Sieh nach dem Kamera-Handy.</string>
+    <string name="alert_lost_text">%1$s ist seit 30 Sekunden nicht erreichbar. Neue Verbindung wird weiter versucht. Prüfe das Kamera-Handy und das WLAN.</string>
+    <string name="alert_unreachable_text">Seit einer Minute keine Verbindung zu %1$s. Es wird weiter versucht. Prüfe das Kamera-Handy und das WLAN.</string>
+    <string name="alert_problem_title">Problem mit der BabyCam-Kamera</string>
+    <string name="alert_problem_text">%1$s: %2$s</string>
+    <string name="rtc_create_failed">WebRTC-Verbindung konnte nicht erstellt werden</string>
+    <string name="rtc_blocked">Das Video konnte nicht starten. Dieses WLAN blockiert eventuell die direkte Verbindung zwischen Geräten.</string>
+    <string name="rtc_lost">Verbindung zur Kamera verloren</string>
+    <string name="rtc_failed">Verbindung zur Kamera fehlgeschlagen</string>
+    <string name="rtc_negotiation_failed">Verbindungsaufbau fehlgeschlagen</string>
+</resources>

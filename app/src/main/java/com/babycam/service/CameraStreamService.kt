@@ -14,6 +14,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import com.babycam.L10n
+import com.babycam.R
 import com.babycam.net.CameraServer
 import com.babycam.net.Discovery
 import com.babycam.net.LanUtils
@@ -121,7 +123,7 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
             // Only this app's own recordings are reported in full; silenced = the mic was taken (e.g. a call).
             micProblem = if (configs.any { it.isClientSilenced }) {
-                "The microphone is in use by another app (for example a phone call), so there is no sound"
+                L10n.str(R.string.problem_mic_in_use)
             } else null
             publishProblem()
         }
@@ -146,7 +148,7 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
             )
         } catch (e: Exception) {
             Log.e(TAG, "startForeground failed", e)
-            _state.value = State(error = "Could not start camera service: ${e.message}")
+            _state.value = State(error = L10n.str(R.string.err_camera_service, e.message.orEmpty()))
             stopSelf()
             return START_NOT_STICKY
         }
@@ -185,7 +187,7 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
             }
         } catch (e: Exception) {
             Log.e(TAG, "start failed", e)
-            _state.value = State(error = "Could not start camera: ${e.message}")
+            _state.value = State(error = L10n.str(R.string.err_camera_start, e.message.orEmpty()))
             stopSelf()
         }
     }
@@ -271,7 +273,7 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
     override fun onServerError(e: Exception) {
         Log.e(TAG, "server failed", e)
         main.post {
-            _state.update { it.copy(running = false, error = "Network server error: ${e.message}. Go back and start the camera again.") }
+            _state.update { it.copy(running = false, error = L10n.str(R.string.err_server, e.message.orEmpty())) }
             stopSelf()
         }
     }
@@ -284,12 +286,9 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
 
     private fun notification(viewers: Int) = Notifications.build(
         this,
-        "BabyCam camera is on",
-        when (viewers) {
-            0 -> "Waiting for a viewer"
-            1 -> "Streaming to 1 viewer"
-            else -> "Streaming to $viewers viewers"
-        },
+        L10n.str(R.string.notif_camera_title),
+        if (viewers == 0) L10n.str(R.string.notif_camera_waiting)
+        else L10n.plural(R.plurals.notif_camera_streaming, viewers, viewers),
         PendingIntent.getService(
             this, 1, Intent(this, CameraStreamService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         ),

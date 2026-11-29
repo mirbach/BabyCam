@@ -30,12 +30,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.babycam.R
+import com.babycam.pairing.InvalidQrException
 import com.babycam.pairing.PairingPayload
+import com.babycam.text
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -44,18 +48,18 @@ import java.util.concurrent.Executors
 
 @Composable
 fun ScanScreen(onBack: () -> Unit, onPayload: (String) -> Unit) {
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Int?>(null) }
     var handled by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { BabyTopBar("Scan pairing code", onBack) },
+        topBar = { BabyTopBar(stringResource(R.string.scan_title), onBack) },
     ) { pad ->
         Box(
             Modifier.padding(pad).padding(horizontal = 18.dp).padding(bottom = 18.dp).fillMaxSize()
                 .clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
-            PermissionGate(listOf(Manifest.permission.CAMERA), "The camera is needed to scan the pairing QR code.") {
+            PermissionGate(listOf(Manifest.permission.CAMERA), stringResource(R.string.scan_permission_rationale)) {
                 QrScannerView(Modifier.fillMaxSize()) { raw ->
                     if (handled) return@QrScannerView
                     PairingPayload.parse(raw).fold(
@@ -63,7 +67,7 @@ fun ScanScreen(onBack: () -> Unit, onPayload: (String) -> Unit) {
                             handled = true
                             onPayload(raw)
                         },
-                        onFailure = { error = it.message },
+                        onFailure = { error = (it as? InvalidQrException)?.reason?.text ?: R.string.qr_unreadable },
                     )
                 }
                 // Viewfinder frame
@@ -72,7 +76,7 @@ fun ScanScreen(onBack: () -> Unit, onPayload: (String) -> Unit) {
                         .border(3.dp, Nightlight.Amber, RoundedCornerShape(32.dp))
                 )
                 Text(
-                    error ?: "Point at the QR code shown on the camera phone",
+                    stringResource(error ?: R.string.scan_hint),
                     color = if (error != null) Nightlight.Coral else Nightlight.Ink,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,

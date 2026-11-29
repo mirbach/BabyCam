@@ -13,6 +13,7 @@ import android.media.RingtoneManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
+import com.babycam.L10n
 import com.babycam.MainActivity
 import com.babycam.R
 
@@ -29,13 +30,13 @@ object Notifications {
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Camera & viewer status", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shown while BabyCam is streaming or listening"
+            NotificationChannel(CHANNEL, L10n.str(R.string.channel_status), NotificationManager.IMPORTANCE_LOW).apply {
+                description = L10n.str(R.string.channel_status_desc)
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ALARM, "Monitor alarms", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Rings like an alarm when the viewer loses the camera, so a silent monitor never goes unnoticed"
+            NotificationChannel(CHANNEL_ALARM, L10n.str(R.string.channel_alarm), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = L10n.str(R.string.channel_alarm_desc)
                 val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                     ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 setSound(
@@ -94,7 +95,7 @@ object Notifications {
             .setContentIntent(open)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(
-                Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_stop), "Stop", stop).build()
+                Notification.Action.Builder(Icon.createWithResource(ctx, R.drawable.ic_stop), L10n.str(R.string.notif_stop), stop).build()
             )
             .build()
     }

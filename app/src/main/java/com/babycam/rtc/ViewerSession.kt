@@ -1,6 +1,8 @@
 package com.babycam.rtc
 
 import android.util.Log
+import com.babycam.L10n
+import com.babycam.R
 import com.babycam.net.LanUtils
 import com.babycam.net.Msg
 import kotlinx.coroutines.CoroutineScope
@@ -81,14 +83,14 @@ class ViewerSession(
     init {
         scope.launch {
             pc = Rtc.factory.createPeerConnection(Rtc.rtcConfig(), observer)
-            if (pc == null) listener.onFailed("Could not create WebRTC connection")
+            if (pc == null) listener.onFailed(L10n.str(R.string.rtc_create_failed))
         }
         // Without this, a network that lets TCP through but blocks UDP between devices only fails
         // after WebRTC's own ICE timeout (about 30 s), with a vague message.
         scope.launch {
             delay(NEGOTIATION_TIMEOUT_MS)
             if (!connected) {
-                listener.onFailed("Video could not start. This Wi-Fi may block devices from talking to each other directly.")
+                listener.onFailed(L10n.str(R.string.rtc_blocked))
             }
         }
         scope.launch {
@@ -140,10 +142,10 @@ class ViewerSession(
                 disconnectJob?.cancel()
                 disconnectJob = scope.launch {
                     delay(7000)
-                    listener.onFailed("Connection to camera lost")
+                    listener.onFailed(L10n.str(R.string.rtc_lost))
                 }
             }
-            PeerConnection.IceConnectionState.FAILED -> listener.onFailed("Connection to camera failed")
+            PeerConnection.IceConnectionState.FAILED -> listener.onFailed(L10n.str(R.string.rtc_failed))
             else -> Unit
         }
     }
@@ -170,7 +172,7 @@ class ViewerSession(
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "signal ${m.t} failed", e)
-                listener.onFailed("Negotiation failed")
+                listener.onFailed(L10n.str(R.string.rtc_negotiation_failed))
             }
         }
     }

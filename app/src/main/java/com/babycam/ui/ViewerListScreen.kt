@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,81 +50,85 @@ fun ViewerListScreen(onBack: () -> Unit, onScan: () -> Unit, onWatch: (String) -
 
     Scaffold(
         containerColor = c.background,
-        topBar = { BabyTopBar("Viewer", onBack) },
+        topBar = { BabyTopBar(stringResource(R.string.role_viewer), onBack) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onScan,
                 icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text("Pair camera", style = MaterialTheme.typography.titleMedium) },
+                text = { Text(stringResource(R.string.pair_camera), style = MaterialTheme.typography.titleMedium) },
                 shape = MaterialTheme.shapes.medium,
                 containerColor = c.primary,
                 contentColor = c.onPrimary,
             )
         },
     ) { pad ->
-        if (cameras.isEmpty()) {
-            Box(Modifier.padding(pad).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Box(
-                        Modifier.size(72.dp).background(c.surfaceContainerHigh, RoundedCornerShape(24.dp)),
-                        contentAlignment = Alignment.Center,
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            // This phone's Wi-Fi, to compare with the name shown on the camera phone.
+            WifiPill(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp))
+            if (cameras.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Icon(painterResource(R.drawable.ic_videocam), null, tint = c.primary, modifier = Modifier.size(34.dp))
-                    }
-                    Text("No cameras paired yet", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "On the other phone choose Camera, then tap Pair camera here and scan the QR code it shows.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                Modifier.padding(pad).fillMaxSize(),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    Text(
-                        "Your cameras",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = c.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
-                    )
-                }
-                items(cameras, key = { it.id }) { cam ->
-                    Card(
-                        onClick = { onWatch(cam.id) },
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = c.surfaceContainerHigh, contentColor = c.onSurface),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        Box(
+                            Modifier.size(72.dp).background(c.surfaceContainerHigh, RoundedCornerShape(24.dp)),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                Modifier.size(48.dp).background(c.secondaryContainer, RoundedCornerShape(16.dp)),
-                                contentAlignment = Alignment.Center,
+                            Icon(painterResource(R.drawable.ic_videocam), null, tint = c.primary, modifier = Modifier.size(34.dp))
+                        }
+                        Text(stringResource(R.string.no_cameras), style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            stringResource(R.string.no_cameras_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        Text(
+                            stringResource(R.string.your_cameras),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = c.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+                        )
+                    }
+                    items(cameras, key = { it.id }) { cam ->
+                        Card(
+                            onClick = { onWatch(cam.id) },
+                            shape = MaterialTheme.shapes.large,
+                            colors = CardDefaults.cardColors(containerColor = c.surfaceContainerHigh, contentColor = c.onSurface),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                Icon(painterResource(R.drawable.ic_videocam), null, tint = c.onSecondaryContainer, modifier = Modifier.size(24.dp))
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(cam.name, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    cam.ip?.let { "Tap to watch · last seen at $it" } ?: "Tap to watch",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = { confirmDelete = cam }) {
-                                Icon(Icons.Filled.Delete, "Unpair ${cam.name}", tint = c.onSurfaceVariant)
+                                Box(
+                                    Modifier.size(48.dp).background(c.secondaryContainer, RoundedCornerShape(16.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(painterResource(R.drawable.ic_videocam), null, tint = c.onSecondaryContainer, modifier = Modifier.size(24.dp))
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(cam.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        cam.ip?.let { stringResource(R.string.tap_to_watch_last_seen, it) } ?: stringResource(R.string.tap_to_watch),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { confirmDelete = cam }) {
+                                    Icon(Icons.Filled.Delete, stringResource(R.string.unpair_named, cam.name), tint = c.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -136,15 +141,15 @@ fun ViewerListScreen(onBack: () -> Unit, onScan: () -> Unit, onWatch: (String) -
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             containerColor = c.surfaceContainerHigh,
-            title = { Text("Unpair ${peer.name}?") },
-            text = { Text("You will need to scan its QR code again to watch it.") },
+            title = { Text(stringResource(R.string.unpair_question, peer.name)) },
+            text = { Text(stringResource(R.string.unpair_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     PairingStore.removeCamera(peer.id)
                     confirmDelete = null
-                }) { Text("Unpair", color = c.error) }
+                }) { Text(stringResource(R.string.unpair), color = c.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

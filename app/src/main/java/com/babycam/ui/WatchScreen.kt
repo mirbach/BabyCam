@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -106,31 +107,40 @@ fun WatchScreen(onClose: () -> Unit) {
                         onClick = onClose,
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Nightlight.Amber, contentColor = Nightlight.OnAmber),
-                    ) { Text("Back", style = MaterialTheme.typography.titleMedium) }
+                    ) { Text(stringResource(R.string.back), style = MaterialTheme.typography.titleMedium) }
                 }
             }
         }
 
-        Row(
+        Column(
             Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val name = st.cameraName ?: "Camera"
-            StatusPill(
-                if (streaming) "$name · Live" else name,
-                dot = if (streaming) Nightlight.Amber else Nightlight.Muted,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val name = st.cameraName ?: stringResource(R.string.role_camera)
+                StatusPill(
+                    if (streaming) stringResource(R.string.watch_live, name) else name,
+                    dot = if (streaming) Nightlight.Amber else Nightlight.Muted,
+                    container = Nightlight.GlassLight,
+                    content = Nightlight.Ink,
+                )
+                Spacer(Modifier.weight(1f))
+                st.cameraBattery?.let { BatteryPill(level = it, charging = st.cameraCharging) }
+            }
+            // The viewer's own Wi-Fi, to compare with the name shown on the camera phone.
+            WifiPill(
                 container = Nightlight.GlassLight,
                 content = Nightlight.Ink,
+                muted = Nightlight.Muted,
+                accent = Nightlight.Amber,
             )
-            Spacer(Modifier.weight(1f))
-            st.cameraBattery?.let { BatteryPill(level = it, charging = st.cameraCharging) }
         }
 
         // Connected but something is wrong on the camera side: say so over the picture.
         val warning = when {
             !streaming -> null
             st.cameraProblem != null -> st.cameraProblem
-            st.videoStalled -> "The picture has frozen. Check the camera phone."
+            st.videoStalled -> stringResource(R.string.watch_frozen)
             else -> null
         }
         if (warning != null) {
@@ -162,7 +172,7 @@ fun WatchScreen(onClose: () -> Unit) {
                 ) {
                     Icon(
                         painterResource(if (st.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up),
-                        contentDescription = if (st.muted) "Unmute" else "Mute",
+                        contentDescription = stringResource(if (st.muted) R.string.watch_unmute else R.string.watch_mute),
                         modifier = Modifier.size(26.dp),
                     )
                 }
@@ -172,11 +182,11 @@ fun WatchScreen(onClose: () -> Unit) {
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Nightlight.Coral, contentColor = Nightlight.OnCoral),
                     modifier = Modifier.height(64.dp),
-                ) { Text("Stop watching", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp)) }
+                ) { Text(stringResource(R.string.watch_stop), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp)) }
             }
             if (vpn) {
                 Text(
-                    "VPN on – if the picture drops, turn it off or allow local network access.",
+                    stringResource(R.string.watch_vpn),
                     color = Nightlight.Amber,
                     style = MaterialTheme.typography.labelLarge,
                     textAlign = TextAlign.Center,
@@ -185,7 +195,7 @@ fun WatchScreen(onClose: () -> Unit) {
             }
             BatteryHint()
             Text(
-                if (st.muted) "Sound is muted." else "Lock the phone to keep listening.",
+                stringResource(if (st.muted) R.string.watch_muted else R.string.watch_lock_hint),
                 color = Nightlight.Muted,
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
@@ -200,11 +210,14 @@ fun WatchScreen(onClose: () -> Unit) {
 private fun BatteryPill(level: Int, charging: Boolean) {
     val low = level <= LOW_BATTERY && !charging
     val accent = if (low) Nightlight.Coral else Nightlight.Amber
-    val spoken = "Camera battery $level percent" + when {
-        charging -> ", charging"
-        low -> ", low"
-        else -> ""
-    }
+    val spoken = stringResource(
+        when {
+            charging -> R.string.watch_battery_charging
+            low -> R.string.watch_battery_low
+            else -> R.string.watch_battery
+        },
+        level,
+    )
     Row(
         Modifier.background(Nightlight.GlassLight, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)
             .clearAndSetSemantics { contentDescription = spoken },
@@ -215,7 +228,7 @@ private fun BatteryPill(level: Int, charging: Boolean) {
         if (charging) {
             Icon(painterResource(R.drawable.ic_bolt), contentDescription = null, tint = Nightlight.Amber, modifier = Modifier.size(14.dp))
         }
-        Text("$level%", color = if (low) Nightlight.Coral else Nightlight.Ink, style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.watch_battery_percent, level), color = if (low) Nightlight.Coral else Nightlight.Ink, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -267,7 +280,7 @@ private fun BatteryHint() {
     }
     if (ignoring) return
     Text(
-        "Allow running unrestricted, so the phone does not stop listening overnight",
+        stringResource(R.string.watch_allow_unrestricted),
         color = Nightlight.Amber,
         style = MaterialTheme.typography.labelLarge,
         textAlign = TextAlign.Center,
@@ -286,7 +299,7 @@ private fun BatteryHint() {
 private fun SoundMeter(level: Float) {
     val lit = (level * MeterShape.size).toInt()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Sound", color = Nightlight.Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(48.dp))
+        Text(stringResource(R.string.watch_sound), color = Nightlight.Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.widthIn(min = 48.dp))
         Row(
             Modifier.weight(1f).height(40.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -302,13 +315,14 @@ private fun SoundMeter(level: Float) {
     }
 }
 
+@Composable
 private fun statusText(st: ViewerService.State): String = when (st.status) {
-    Status.IDLE -> "Not connected"
-    Status.CONNECTING -> "Connecting to camera…"
-    Status.SEARCHING -> st.message ?: "Looking for the camera…"
-    Status.AUTHENTICATING -> "Verifying camera…"
-    Status.NEGOTIATING -> "Starting video…"
+    Status.IDLE -> stringResource(R.string.status_not_connected)
+    Status.CONNECTING -> stringResource(R.string.status_connecting)
+    Status.SEARCHING -> st.message ?: stringResource(R.string.status_searching)
+    Status.AUTHENTICATING -> stringResource(R.string.status_authenticating)
+    Status.NEGOTIATING -> stringResource(R.string.status_negotiating)
     Status.STREAMING -> ""
-    Status.RECONNECTING -> st.message ?: "Reconnecting…"
-    Status.ERROR -> st.message ?: "Error"
+    Status.RECONNECTING -> st.message ?: stringResource(R.string.status_reconnecting)
+    Status.ERROR -> st.message ?: stringResource(R.string.error)
 }
