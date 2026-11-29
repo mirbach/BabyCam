@@ -25,6 +25,13 @@
     <string name="badge_watching">Aktiv</string>
     <string name="home_privacy">Bleibt in deinem WLAN. Bild und Ton verlassen nie dein Zuhause.</string>
 
+    <!-- Update notice -->
+    <string name="update_title">BabyCam %1$s ist verfügbar</string>
+    <string name="update_text">Du hast Version %1$s. Lade die neue App von GitHub herunter und öffne die Datei, um sie zu installieren.</string>
+    <string name="update_download">Herunterladen</string>
+    <string name="update_whats_new">Neuerungen</string>
+    <string name="update_later">Nicht jetzt</string>
+
     <!-- Wi-Fi name -->
     <string name="wifi_connected_to">Verbunden mit WLAN %1$s</string>
     <string name="wifi_name_hidden">WLAN-Name verborgen</string>

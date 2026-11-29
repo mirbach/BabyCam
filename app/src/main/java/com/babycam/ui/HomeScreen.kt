@@ -89,6 +89,7 @@ fun HomeScreen(onCamera: () -> Unit, onViewer: () -> Unit, onOpenWatch: () -> Un
                 LanguageButton()
             }
             RePairNotice()
+            UpdateBanner()
             Text(
                 stringResource(R.string.home_question),
                 style = MaterialTheme.typography.headlineSmall,
