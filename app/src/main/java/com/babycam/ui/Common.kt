@@ -33,8 +33,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.babycam.R
 import com.babycam.rtc.Rtc
-import org.webrtc.RendererCommon
-import org.webrtc.SurfaceViewRenderer
+import com.babycam.rtc.TextureVideoView
 import org.webrtc.VideoSink
 
 /** Requests [permissions] and shows [content] once all are granted. */
@@ -91,11 +90,10 @@ fun RtcVideo(
     keepScreenOn: Boolean = false,
 ) {
     val ctx = LocalContext.current
+    // A TextureView, so the picture slides and fades with the screen during transitions.
     val renderer = remember {
-        SurfaceViewRenderer(ctx).apply {
-            init(Rtc.eglBase.eglBaseContext, null)
-            setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
-            setEnableHardwareScaler(true)
+        TextureVideoView(ctx).apply {
+            init(Rtc.eglBase.eglBaseContext)
             this.keepScreenOn = keepScreenOn
         }
     }
