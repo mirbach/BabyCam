@@ -17,17 +17,17 @@ Live video and sound over your home Wi-Fi. No cloud, no account, no subscription
 
 Got an old phone in a drawer? Put it next to the cot as the **Camera**, and watch and listen on your own phone, the **Viewer**. Either phone can take either role. You pair them once by scanning a QR code; after that they find each other on their own.
 
-Nothing ever leaves your network. The video goes straight from one phone to the other, encrypted, and the app refuses to talk to anything that isn't on your local network.
+Video and sound never leave your network. They go straight from one phone to the other, encrypted, and the phones refuse to talk to each other through anything but your local network.
 
 ## ✨ Features
 
 - 📹 **Live video and sound**, with low latency over WebRTC
-- 🔒 **LAN only and end-to-end encrypted.** No servers, no STUN/TURN, no internet needed
+- 🔒 **LAN only and end-to-end encrypted.** No servers, no STUN/TURN, no internet needed (only for the daily update check)
 - 📷 **One-time QR pairing.** After that, the viewer reconnects automatically
 - 🌙 **Nightlight theme.** Dark, low-glare screens made for a dark nursery
 - 🔋 **Camera battery level** shown on the viewer, coral when it drops to 20%
-- 🔔 **Alerts** when the camera can't be reached or the picture freezes for 30 seconds
-- 📴 **Works with the screen off** on both phones, with a Stop button in the notification
+- 🔔 **Silent alerts** when the camera can't be reached or the picture freezes for 30 seconds, so they never wake the baby
+- 📴 **Works with the screen off** on both phones. The camera's notification stays on the lock screen, so it's always clear the camera is on
 - 📶 **Works when your router has no internet**, even with mobile data switched on
 
 ## 📲 Install
@@ -41,7 +41,7 @@ You need two phones with **Android 12 or newer**.
 
 1. Put both phones on the **same Wi-Fi**. A hotspot from one of the phones works too.
 2. On the phone next to the baby, tap **Use as Camera**, and allow camera, microphone and notifications. A QR code appears.
-3. On your phone, tap **Use as Viewer → Pair camera** and scan the code. Video and sound start.
+3. On your phone, tap **Use as Viewer → Pair camera** and scan the code. On the camera phone, check that both phones show the same 4-digit code and tap **Allow**. Video and sound start.
 4. Next time, open **Use as Viewer** and tap the camera in the list. No scanning needed.
 
 > [!TIP]
@@ -52,11 +52,15 @@ You need two phones with **Android 12 or newer**.
 | | |
 |---|---|
 | **Media** | WebRTC (H.264/VP8 + Opus), encrypted with DTLS-SRTP |
-| **LAN only** | No STUN/TURN servers. Every ICE candidate and address must be a private or link-local IP; cellular and VPN adapters are ignored, and the camera rejects non-LAN clients. |
-| **Pairing** | The QR code carries a 32-byte one-time secret. The phones prove they know it with a mutual HMAC challenge, so it never crosses the network, then derive a long-term key with HKDF. The secret rotates after every pairing. |
-| **Integrity** | Every signaling message after login is HMAC-signed and numbered, which ties the WebRTC fingerprints to the paired phones and blocks a man-in-the-middle on the LAN. |
+| **LAN only** | No STUN/TURN servers. Every ICE candidate and address must be a private or link-local IP; cellular and VPN adapters are ignored, and the camera only accepts clients on its Wi-Fi, hotspot or Ethernet, with limits on unauthenticated connections. |
+| **Pairing** | The QR code carries a 32-byte secret that only works while the code is on screen, for at most 3 minutes, and pairs one phone. The person at the camera must allow each new viewer after comparing a 4-digit code shown on both phones. |
+| **Keys** | Every connection runs an ephemeral ECDH (P-256) key exchange, authenticated by the QR secret when pairing and by the stored key afterwards. The long-term key comes from that exchange, so a QR code seen later is useless, and each session key mixes in fresh ECDH, so a key stolen later can't decrypt recorded traffic. |
+| **Signaling** | After login, every message is encrypted and authenticated with AES-256-GCM and numbered against replay. This ties the WebRTC fingerprints to the paired phones and blocks a man-in-the-middle on the LAN. Device names and keys are covered by the handshake signature. |
 | **Key storage** | Pairing keys are encrypted at rest with an AES-GCM key held in the Android Keystore. |
-| **Finding each other** | The camera announces itself over mDNS (`_babycam._tcp`). The viewer tries the last known address first, then searches, and retries as soon as Wi-Fi returns. |
+| **Finding each other** | The camera announces itself over mDNS (`_babycam._tcp`), so other devices on your Wi-Fi can see that a BabyCam camera is running. The viewer tries the last known address first, then searches, and retries as soon as Wi-Fi returns. |
+| **Screens** | The pairing code and the live picture are kept out of screenshots, screen recordings and the recent-apps view. App data is excluded from backups and phone-to-phone transfer. |
+| **Update check** | Once a day the app asks `api.github.com` for the latest release, with no account or device data. That's its only connection outside your network; it only accepts download links from this repository's releases. |
+| **Verify the APK** | Each release lists the APK's SHA-256. The signing certificate's SHA-256 is always `85:1b:c1:b8:3a:83:82:31:ce:14:10:ee:d5:52:b5:a6:72:bd:2d:0d:cd:b5:1b:d4:5c:b6:e8:d5:f5:91:22:a0`; check it with `apksigner verify --print-certs BabyCam.apk`. |
 
 ## 🛠️ Build it yourself
 
