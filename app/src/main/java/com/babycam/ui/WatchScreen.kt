@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,7 +77,7 @@ private val MeterShape = listOf(
  * video and is mostly used in a dark room.
  */
 @Composable
-fun WatchScreen(onClose: () -> Unit) {
+fun WatchScreen(onSettings: () -> Unit, onClose: () -> Unit) {
     val st by ViewerService.state.collectAsStateWithLifecycle()
     val vpn by VpnWatcher.active.collectAsStateWithLifecycle()
     BackHandler(onBack = onClose)
@@ -140,6 +142,14 @@ fun WatchScreen(onClose: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 st.cameraBattery?.let { BatteryPill(level = it, charging = st.cameraCharging) }
             }
+            if (streaming && st.motion) {
+                StatusPill(
+                    stringResource(R.string.watch_motion),
+                    dot = Nightlight.Coral,
+                    container = Nightlight.GlassLight,
+                    content = Nightlight.Ink,
+                )
+            }
             // The viewer's own Wi-Fi, to compare with the name shown on the camera phone.
             WifiPill(
                 container = Nightlight.GlassLight,
@@ -188,6 +198,15 @@ fun WatchScreen(onClose: () -> Unit) {
                         contentDescription = stringResource(if (st.muted) R.string.watch_unmute else R.string.watch_mute),
                         modifier = Modifier.size(26.dp),
                     )
+                }
+                Spacer(Modifier.size(12.dp))
+                FilledIconButton(
+                    onClick = onSettings,
+                    modifier = Modifier.size(64.dp),
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Nightlight.Card, contentColor = Nightlight.Ink),
+                ) {
+                    Icon(Icons.Filled.Settings, stringResource(R.string.watch_settings), modifier = Modifier.size(26.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 Button(

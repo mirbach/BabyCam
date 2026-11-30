@@ -37,8 +37,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.babycam.R
+import com.babycam.motion.RemoteClips
 import com.babycam.pairing.PairingStore
 import com.babycam.pairing.Peer
 
@@ -47,6 +49,7 @@ fun ViewerListScreen(onBack: () -> Unit, onScan: () -> Unit, onWatch: (String) -
     val cameras by PairingStore.cameras.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf<Peer?>(null) }
     val c = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
 
     Scaffold(
         containerColor = c.background,
@@ -146,6 +149,7 @@ fun ViewerListScreen(onBack: () -> Unit, onScan: () -> Unit, onWatch: (String) -
             confirmButton = {
                 TextButton(onClick = {
                     PairingStore.removeCamera(peer.id)
+                    RemoteClips.deleteCache(ctx, peer.id)
                     confirmDelete = null
                 }) { Text(stringResource(R.string.unpair), color = c.error) }
             },

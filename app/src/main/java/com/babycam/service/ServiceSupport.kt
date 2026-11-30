@@ -31,6 +31,11 @@ object Notifications {
      */
     const val CHANNEL_ALERT = "babycam_alert_silent"
     private val OLD_ALERT_CHANNELS = listOf("babycam_alert", "babycam_alarm")
+    /**
+     * Movement at the camera, on the viewer. Like [CHANNEL_ALERT] shown as a banner and on the lock screen, with no
+     * sound and no vibration. A channel of its own, so movement can be turned off without losing the monitor alerts.
+     */
+    const val CHANNEL_MOTION = "babycam_motion_silent"
 
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -56,6 +61,14 @@ object Notifications {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_MOTION, L10n.str(R.string.channel_motion), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = L10n.str(R.string.channel_motion_desc)
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+        )
         OLD_ALERT_CHANNELS.forEach { runCatching { nm.deleteNotificationChannel(it) } }
     }
 
@@ -74,6 +87,25 @@ object Notifications {
             .setCategory(Notification.CATEGORY_ERROR)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        update(ctx, id, n)
+    }
+
+    /**
+     * Posts (or silently updates) the movement notification. Only a new one shows as a banner; while it is still
+     * there, later movement just updates its text.
+     */
+    fun motion(ctx: Context, id: Int, title: String, text: String) {
+        val n = Notification.Builder(ctx, CHANNEL_MOTION)
+            .setSmallIcon(R.drawable.ic_stat_babycam)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setCategory(Notification.CATEGORY_EVENT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(openApp(ctx))
+            .setOnlyAlertOnce(true)
+            .setShowWhen(true)
             .setAutoCancel(true)
             .build()
         update(ctx, id, n)

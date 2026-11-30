@@ -16,6 +16,7 @@ class UpdateCheckTest {
         assertTrue(AppVersion.isNewer("v2.0", "1.9.9"))
         assertTrue(AppVersion.isNewer("1.0.10", "1.0.9"))
         assertTrue(AppVersion.isNewer("v1.0.2", "1.0.1-debug"))
+        assertTrue(AppVersion.isNewer("v1.1.0", "1.1.0-preview1"))
     }
 
     @Test
@@ -24,6 +25,8 @@ class UpdateCheckTest {
         assertFalse(AppVersion.isNewer("v1.0", "1.0.0"))
         assertFalse(AppVersion.isNewer("v1.0", "1.0.1"))
         assertFalse(AppVersion.isNewer("v0.9", "1.0"))
+        assertFalse(AppVersion.isNewer("v1.0.3", "1.1.0-preview1"))
+        assertFalse(AppVersion.isNewer("v1.1.0", "1.1.0-debug"))
     }
 
     @Test

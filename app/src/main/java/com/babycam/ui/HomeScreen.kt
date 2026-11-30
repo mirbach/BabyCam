@@ -24,6 +24,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -59,7 +61,7 @@ import com.babycam.service.CameraStreamService
 import com.babycam.service.ViewerService
 
 @Composable
-fun HomeScreen(onCamera: () -> Unit, onViewer: () -> Unit, onOpenWatch: () -> Unit) {
+fun HomeScreen(onCamera: () -> Unit, onViewer: () -> Unit, onOpenWatch: () -> Unit, onSettings: () -> Unit) {
     val cam by CameraStreamService.state.collectAsStateWithLifecycle()
     val viewer by ViewerService.state.collectAsStateWithLifecycle()
     val c = MaterialTheme.colorScheme
@@ -85,6 +87,17 @@ fun HomeScreen(onCamera: () -> Unit, onViewer: () -> Unit, onOpenWatch: () -> Un
                         style = MaterialTheme.typography.bodySmall,
                         color = c.onSurfaceVariant,
                     )
+                }
+                Surface(
+                    onClick = onSettings,
+                    shape = CircleShape,
+                    color = c.surfaceContainerHigh,
+                    contentColor = c.primary,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Settings, stringResource(R.string.settings_title), Modifier.size(20.dp))
+                    }
                 }
                 LanguageButton()
             }

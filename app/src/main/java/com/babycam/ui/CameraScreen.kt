@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.babycam.R
+import com.babycam.motion.MotionPrefs
 import com.babycam.pairing.PairingStore
 import com.babycam.pairing.QrCode
 import com.babycam.service.CameraStreamService
@@ -69,7 +70,7 @@ import com.babycam.service.VpnWatcher
 import kotlinx.coroutines.delay
 
 @Composable
-fun CameraScreen(onBack: () -> Unit) {
+fun CameraScreen(onBack: () -> Unit, onSettings: () -> Unit) {
     val st by CameraStreamService.state.collectAsStateWithLifecycle()
     val c = MaterialTheme.colorScheme
     Scaffold(
@@ -89,14 +90,14 @@ fun CameraScreen(onBack: () -> Unit) {
                 listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
                 stringResource(R.string.camera_permission_rationale),
             ) {
-                CameraContent(onStopped = onBack)
+                CameraContent(onStopped = onBack, onSettings = onSettings)
             }
         }
     }
 }
 
 @Composable
-private fun CameraContent(onStopped: () -> Unit) {
+private fun CameraContent(onStopped: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val c = MaterialTheme.colorScheme
     val st by CameraStreamService.state.collectAsStateWithLifecycle()
@@ -154,6 +155,8 @@ private fun CameraContent(onStopped: () -> Unit) {
                 }
             }
 
+            MotionCard(st, onSettings)
+
             NotificationsOffHint()
 
             if (st.running) PairCard(st, showQr, onShowQr = { showQr = it; CameraPrefs.setShowQr(ctx, it) })
@@ -201,6 +204,35 @@ private fun CameraContent(onStopped: () -> Unit) {
     }
 
     st.approval?.let { ApprovalDialog(it) }
+}
+
+/** Whether this camera watches for movement or records, with a way to the settings. */
+@Composable
+private fun MotionCard(st: CameraStreamService.State, onSettings: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val cfg by MotionPrefs.config.collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth().background(c.surfaceContainerLow, MaterialTheme.shapes.large)
+            .padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(10.dp).background(if (st.moving) c.primary else c.onSurfaceVariant, CircleShape))
+        Text(
+            stringResource(
+                when {
+                    !cfg.det -> R.string.camera_motion_off
+                    st.moving && cfg.recording -> R.string.camera_motion_recording
+                    st.moving -> R.string.camera_motion_now
+                    cfg.recording -> R.string.camera_motion_watching_recording
+                    else -> R.string.camera_motion_watching
+                }
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        LineButton(stringResource(R.string.settings_title), onSettings)
+    }
 }
 
 /** A phone scanned the code: the person at the camera decides whether it may watch. */

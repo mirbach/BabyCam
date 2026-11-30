@@ -17,6 +17,9 @@ import android.os.SystemClock
 import android.util.Log
 import com.babycam.L10n
 import com.babycam.R
+import com.babycam.motion.ClipServer
+import com.babycam.motion.MotionMonitor
+import com.babycam.motion.MotionPrefs
 import com.babycam.net.CameraServer
 import com.babycam.net.Discovery
 import com.babycam.net.LanUtils
@@ -60,6 +63,8 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         val pairingUntil: Long = 0L,
         /** A viewer that scanned the code and waits for the person at the camera to allow it. */
         val approval: Approval? = null,
+        /** Movement right now (only while movement detection is on). */
+        val moving: Boolean = false,
     ) {
         val pairingOpen: Boolean get() = pairingUntil != 0L
     }
@@ -131,6 +136,10 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
     private var advertiser: Discovery.Advertiser? = null
     private val locks by lazy { StreamLocks(this, "BabyCam:camera") }
     private val connections = ConcurrentHashMap<String, ViewerConnection>()
+
+    // Movement detection and clips (main thread only, except the clip server's own thread).
+    private var motion: MotionMonitor? = null
+    private val clipServer = ClipServer()
 
     /** Last battery state sent to viewers; new viewers get it right after they connect. */
     @Volatile
@@ -212,6 +221,7 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
                     publishProblem()
                 }
             }
+            startMotion(streamer!!)
             // A quick Stop -> Start would otherwise find the port still taken and pick a random one,
             // which makes every viewer fall back to the slower network search.
             stopping?.join(1500)
@@ -235,6 +245,58 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
             Log.e(TAG, "start failed", e)
             _state.value = State(error = L10n.str(R.string.err_camera_start, e.message.orEmpty()))
             stopSelf()
+        }
+    }
+
+    /**
+     * Movement detection follows [MotionPrefs], which can be changed on this phone or by a paired viewer.
+     * Every change is passed on to the connected viewers, and the notification says when clips are recorded.
+     */
+    private fun startMotion(s: CameraStreamer) {
+        val m = MotionMonitor(
+            s.videoTrack,
+            onMotion = { moving, startedAt ->
+                _state.update { it.copy(moving = moving) }
+                broadcast(Msg(t = Msg.MOTION, on = moving, ts = startedAt))
+            },
+            onClipSaved = { info -> broadcast(Msg(t = Msg.CLIP_NEW, clips = listOf(info))) },
+        )
+        motion = m
+        s.onCameraSwitched = { main.post { motion?.resetBackground() } }
+        scope.launch {
+            MotionPrefs.config.collect { cfg ->
+                motion?.apply(cfg)
+                if (!cfg.det) _state.update { it.copy(moving = false) }
+                broadcast(Msg(t = Msg.MOTION_CFG, cfg = cfg))
+                if (server != null) publishViewers()
+            }
+        }
+    }
+
+    private fun broadcast(m: Msg) {
+        connections.values.forEach { it.send(m) }
+    }
+
+    /** Requests from a viewer that are not WebRTC signaling. Called on WebSocket threads. */
+    private fun onViewerMessage(conn: ViewerConnection, s: CameraStreamer, m: Msg) {
+        if (clipServer.handle(m) { reply -> conn.send(reply) }) return
+        when (m.t) {
+            Msg.MOTION_CFG -> m.cfg?.let { cfg ->
+                main.post {
+                    Log.i(TAG, "${conn.viewerName} changed the movement settings")
+                    MotionPrefs.set(cfg)
+                }
+            }
+            else -> s.onSignal(conn.viewerId, m)
+        }
+    }
+
+    /** A viewer that just connected learns the settings and, if there was any, the last movement. */
+    private fun sendMotionState(conn: ViewerConnection) {
+        main.post {
+            conn.send(Msg(t = Msg.MOTION_CFG, cfg = MotionPrefs.config.value))
+            val m = motion ?: return@post
+            if (m.episodeStart != 0L) conn.send(Msg(t = Msg.MOTION, on = m.moving, ts = m.episodeStart, rp = true))
         }
     }
 
@@ -357,9 +419,10 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
     override fun onViewerReady(conn: ViewerConnection) {
         val s = streamer ?: run { conn.close(); return }
         connections.put(conn.viewerId, conn)?.close()
-        conn.onSignal = { m -> s.onSignal(conn.viewerId, m) }
+        conn.onSignal = { m -> onViewerMessage(conn, s, m) }
         s.addViewer(conn.viewerId) { m -> conn.send(m) }
         battery?.let { conn.send(it) }
+        sendMotionState(conn)
         _state.value.problem?.let { conn.send(Msg(t = Msg.CAM_STATUS, reason = it)) }
         publishViewers()
     }
@@ -393,8 +456,11 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
     private fun notification(viewers: Int) = Notifications.build(
         this,
         L10n.str(R.string.notif_camera_title),
-        if (viewers == 0) L10n.str(R.string.notif_camera_waiting)
-        else L10n.plural(R.plurals.notif_camera_streaming, viewers, viewers),
+        (if (viewers == 0) L10n.str(R.string.notif_camera_waiting)
+        else L10n.plural(R.plurals.notif_camera_streaming, viewers, viewers)).let { text ->
+            // Anyone near the phone should also see that it records clips.
+            if (MotionPrefs.config.value.recording) L10n.str(R.string.notif_camera_recording, text) else text
+        },
         PendingIntent.getService(
             this, 1, Intent(this, CameraStreamService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         ),
@@ -426,6 +492,10 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         server = null
         if (srv != null) stopping = thread(name = "BabyCamServerStop") { runCatching { srv.shutdown() } }
         connections.clear()
+        // Before the streamer: a running clip is finished and kept, and the video track must still exist.
+        motion?.close()
+        motion = null
+        clipServer.close()
         streamer?.close()
         streamer = null
         locks.release()

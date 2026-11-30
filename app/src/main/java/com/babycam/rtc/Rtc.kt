@@ -31,6 +31,13 @@ object Rtc {
 
     val eglBase: EglBase by lazy { EglBase.create() }
 
+    /**
+     * Gets the microphone samples WebRTC records for the stream (camera side, only while a viewer is connected),
+     * e.g. for the sound of motion clips. Called on WebRTC's recording thread.
+     */
+    @Volatile
+    var recordedAudio: ((JavaAudioDeviceModule.AudioSamples) -> Unit)? = null
+
     @Volatile
     private var _factory: PeerConnectionFactory? = null
     val factory: PeerConnectionFactory get() = _factory ?: error("Rtc.init() not called")
@@ -47,6 +54,7 @@ object Rtc {
             .setAudioSource(MediaRecorder.AudioSource.MIC)
             .setUseHardwareAcousticEchoCanceler(false)
             .setUseHardwareNoiseSuppressor(false)
+            .setSamplesReadyCallback { samples -> recordedAudio?.invoke(samples) }
             // Viewer side: play as media through the loudspeaker.
             .setAudioAttributes(
                 AudioAttributes.Builder()
