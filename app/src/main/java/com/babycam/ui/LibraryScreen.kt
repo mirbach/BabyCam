@@ -14,15 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -61,7 +57,11 @@ private fun libraryPreview(): LibraryPreview? {
     val remote by RemoteClips.state.collectAsStateWithLifecycle()
     val preview by produceState<LibraryPreview?>(null, cameras, local, remote.clips, remote.thumbs) {
         value = withContext(Dispatchers.IO) {
-            val all = cameras.flatMap { RemoteClips.cachedPreview(ctx, it.id) } +
+            // The camera in use right now from memory (its saved list may still be being written), the rest from disk.
+            val all = cameras.flatMap { cam ->
+                if (cam.id == remote.cameraId && remote.loaded) remote.clips.map { it to remote.thumbs[it.id] }
+                else RemoteClips.cachedPreview(ctx, cam.id)
+            } +
                 local.map { it to ClipStore.thumb(it.id) }
             val sorted = all.sortedByDescending { it.first.start }
             LibraryPreview(sorted.size, sorted.firstOrNull()?.first, sorted.mapNotNull { it.second }.take(3))
@@ -76,8 +76,10 @@ fun LibraryTile(onOpen: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val preview = libraryPreview()
+    // Only shown once there is at least one recording to look at.
+    if (preview == null || preview.count == 0) return
     // Pictures of the baby stay out of screenshots, as on the other screens that show them.
-    if (!preview?.thumbs.isNullOrEmpty()) SecureWindow()
+    if (preview.thumbs.isNotEmpty()) SecureWindow()
     Card(
         onClick = onOpen,
         shape = MaterialTheme.shapes.large,
@@ -87,7 +89,7 @@ fun LibraryTile(onOpen: () -> Unit) {
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val thumbs = preview?.thumbs.orEmpty()
+                val thumbs = preview.thumbs
                 repeat(3) { i ->
                     Box(
                         Modifier.weight(1f).aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)).background(Nightlight.Video),
@@ -97,17 +99,11 @@ fun LibraryTile(onOpen: () -> Unit) {
                         if (image != null) {
                             Image(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         }
-                        if (i == 0) {
-                            Icon(
-                                Icons.Filled.PlayArrow, null, tint = Nightlight.Ink,
-                                modifier = Modifier.size(28.dp).background(Nightlight.GlassLight, RoundedCornerShape(50)).padding(4.dp),
-                            )
-                        }
                     }
                 }
             }
             Text(stringResource(R.string.library_title), style = MaterialTheme.typography.titleLarge)
-            val latest = preview?.latest
+            val latest = preview.latest
             Text(
                 if (latest == null) stringResource(R.string.library_tile_empty)
                 else pluralStringResource(

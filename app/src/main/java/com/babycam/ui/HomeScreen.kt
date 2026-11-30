@@ -56,7 +56,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.babycam.AppLanguage
 import com.babycam.R
-import com.babycam.motion.ClipStore
 import com.babycam.pairing.PairingStore
 import com.babycam.service.CameraStreamService
 import com.babycam.service.ViewerService
@@ -131,9 +130,7 @@ fun HomeScreen(
                 highlighted = false,
                 onClick = if (viewer.active) onOpenWatch else onViewer,
             )
-            val cameras by PairingStore.cameras.collectAsStateWithLifecycle()
-            val localClips by ClipStore.clips.collectAsStateWithLifecycle()
-            if (cameras.isNotEmpty() || localClips.isNotEmpty()) LibraryTile(onOpen = onLibrary)
+            LibraryTile(onOpen = onLibrary)
             Spacer(Modifier.size(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(painterResource(R.drawable.ic_lock), null, tint = c.onSurfaceVariant, modifier = Modifier.size(18.dp))

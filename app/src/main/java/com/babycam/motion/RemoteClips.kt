@@ -116,7 +116,10 @@ object RemoteClips {
 
     /** The camera answered with its movement settings, so it knows the clip requests too. */
     fun markAvailable() {
-        if (!_state.value.available) _state.update { it.copy(available = true) }
+        if (_state.value.available) return
+        _state.update { it.copy(available = true) }
+        // Also while just watching: the list is kept, so the start screen knows whether there are recordings.
+        refresh()
     }
 
     /** The connection ended. Main thread. */
@@ -188,12 +191,8 @@ object RemoteClips {
     fun onMessage(m: Msg): Boolean {
         when (m.t) {
             Msg.CLIP_LIST -> onList(m)
-            Msg.CLIP_NEW -> {
-                val new = m.clips.orEmpty().filter { ClipStore.isValidId(it.id) }
-                if (_state.value.loaded && new.isNotEmpty()) {
-                    _state.update { st -> st.copy(clips = (new + st.clips).distinctBy { it.id }.sortedByDescending { it.start }) }
-                }
-            }
+            // A clip was just saved: fetch the list again, which also keeps it for the start screen.
+            Msg.CLIP_NEW -> if (!_state.value.loading) refresh()
             Msg.CLIP_THUMB -> onThumb(m)
             Msg.CLIP_DATA -> onData(m)
             Msg.CLIP_DEL -> {
