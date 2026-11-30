@@ -75,6 +75,8 @@ import com.babycam.motion.ClipDataSource
 import com.babycam.motion.ClipInfo
 import com.babycam.motion.ClipStore
 import com.babycam.motion.RemoteClips
+import com.babycam.pairing.PairingStore
+import com.babycam.service.LibraryClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -112,14 +114,29 @@ fun LocalRecordingsScreen(onBack: () -> Unit) {
  * download it to this phone's videos.
  */
 @Composable
-fun RemoteRecordingsScreen(onBack: () -> Unit) {
+fun RemoteRecordingsScreen(cameraId: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current
     val st by RemoteClips.state.collectAsStateWithLifecycle()
+    val status by LibraryClient.status.collectAsStateWithLifecycle()
+    val cameras by PairingStore.cameras.collectAsStateWithLifecycle()
     var playing by remember { mutableStateOf<PlaySource?>(null) }
 
+    // Connects to the camera phone while this screen is open, whether or not it is in camera mode.
+    DisposableEffect(cameraId) {
+        LibraryClient.open(ctx, cameraId)
+        onDispose { LibraryClient.close() }
+    }
     LaunchedEffect(st.available) { if (st.available) RemoteClips.refresh() }
 
     RecordingsList(
-        title = stringResource(R.string.recordings_remote_title),
+        title = cameras.firstOrNull { it.id == cameraId }?.name ?: stringResource(R.string.recordings_remote_title),
+        notice = when {
+            st.available -> null
+            status == LibraryClient.Status.OUTDATED -> stringResource(R.string.library_camera_outdated)
+            status == LibraryClient.Status.UNREACHABLE ->
+                stringResource(if (st.clips.isEmpty()) R.string.library_unreachable else R.string.library_unreachable_cached)
+            else -> stringResource(R.string.library_connecting)
+        },
         clips = st.clips,
         onBack = onBack,
         thumb = { clip ->
@@ -140,11 +157,7 @@ fun RemoteRecordingsScreen(onBack: () -> Unit) {
             )
         },
         onDelete = { RemoteClips.delete(it.id) },
-        empty = when {
-            !st.available -> stringResource(R.string.recordings_not_connected)
-            st.loading || !st.loaded -> null
-            else -> stringResource(R.string.recordings_empty_remote)
-        },
+        empty = if (st.available && st.loaded && !st.loading) stringResource(R.string.recordings_empty_remote) else null,
         loading = st.available && st.loading,
         onRefresh = if (st.available) ({ RemoteClips.refresh() }) else null,
         playing = playing,
@@ -172,6 +185,7 @@ private class ClipRowState(
 private fun RecordingsList(
     title: String,
     clips: List<ClipInfo>,
+    notice: String? = null,
     onBack: () -> Unit,
     thumb: @Composable (ClipInfo) -> File?,
     row: @Composable (ClipInfo, play: (PlaySource) -> Unit) -> ClipRowState,
@@ -200,13 +214,23 @@ private fun RecordingsList(
             }
         },
     ) { pad ->
+      Column(Modifier.padding(pad).fillMaxSize()) {
+        if (notice != null) {
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 10.dp)
+                    .background(c.surfaceContainerLow, MaterialTheme.shapes.large).padding(14.dp),
+            )
+        }
         if (clips.isEmpty()) {
-            Box(Modifier.padding(pad).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 if (empty != null) Text(empty, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant)
             }
         } else {
             LazyColumn(
-                Modifier.padding(pad).fillMaxSize(),
+                Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -221,6 +245,7 @@ private fun RecordingsList(
                 }
             }
         }
+      }
     }
 
     confirmDelete?.let { clip ->

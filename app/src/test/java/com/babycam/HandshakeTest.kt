@@ -51,6 +51,25 @@ class HandshakeTest {
     }
 
     @Test
+    fun recordingsOnlyConnectionIsAuthenticatedAndMarked() {
+        val long = pair().first.longKey
+        val cam = camera { _, pairing -> if (pairing) null else long }
+        val (vr, cr) = run(ViewerHandshake(viewerId, "Mum's phone", camId, long, pairing = false, clipsOnly = true), cam)!!
+        assertTrue(cam.clipsOnly)
+        assertEquals("ping", cr.channel.open(vr.channel.seal("ping")))
+    }
+
+    @Test
+    fun switchingModeOnTheWireBreaksTheHandshake() {
+        // A man in the middle turning a recordings-only hello into a watching one is caught: the mode is signed.
+        val long = pair().first.longKey
+        val viewer = ViewerHandshake(viewerId, "Mum's phone", camId, long, pairing = false, clipsOnly = true)
+        val cam = camera { _, pairing -> if (pairing) null else long }
+        val ch = cam.onHello(wire(viewer.hello()).copy(mode = Msg.MODE_AUTH)) as CameraHandshake.HelloResult.Challenge
+        assertNull(viewer.onChallenge(wire(ch.msg)))
+    }
+
+    @Test
     fun longKeyIsNotDerivableFromTheQrSecret() {
         // Same QR secret, ids and names twice: the ECDH exchange makes each long-term key different,
         // so a QR code seen later plus a recording of the pairing does not give the key.

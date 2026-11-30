@@ -45,7 +45,7 @@ You need two phones with **Android 12 or newer**.
 3. On your phone, tap **Use as Viewer → Pair camera** and scan the code. On the camera phone, check that both phones show the same 4-digit code and tap **Allow**. Video and sound start.
 4. Next time, open **Use as Viewer** and tap the camera in the list. No scanning needed.
 
-**Movement and recordings:** open **Settings** (the gear on the start screen, or on the viewer while watching). Switch on **Detect movement** for a silent notification on the viewer, and **Record clips** to record while there is movement. **Browse recordings** shows the camera's clips with a thumbnail; tap one and it plays at once, streamed from the camera. **Download** in the player saves it to the viewer's videos (Movies/BabyCam).
+**Movement and recordings:** open **Settings** (the gear on the start screen, or on the viewer while watching). Switch on **Detect movement** for a silent notification on the viewer, and **Record clips** to record while there is movement. The **Recordings** tile on the start screen opens the camera's clips with a thumbnail, also when the camera phone is not in camera mode (BabyCam just needs to be open on it); tap one and it plays at once, streamed from the camera. **Download** in the player saves it to the viewer's videos (Movies/BabyCam).
 
 > [!TIP]
 > For a whole night, keep the camera phone plugged in, and tap **Allow running unrestricted** on the camera screen so battery saving doesn't stop the stream.

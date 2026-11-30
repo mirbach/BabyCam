@@ -18,6 +18,7 @@ import android.util.Log
 import com.babycam.L10n
 import com.babycam.R
 import com.babycam.motion.ClipServer
+import com.babycam.motion.ClipShare
 import com.babycam.motion.MotionMonitor
 import com.babycam.motion.MotionPrefs
 import com.babycam.net.CameraServer
@@ -136,6 +137,8 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
     private var advertiser: Discovery.Advertiser? = null
     private val locks by lazy { StreamLocks(this, "BabyCam:camera") }
     private val connections = ConcurrentHashMap<String, ViewerConnection>()
+    /** Viewers that only browse recordings. */
+    private val clipConnections = ConcurrentHashMap<String, ViewerConnection>()
 
     // Movement detection and clips (main thread only, except the clip server's own thread).
     private var motion: MotionMonitor? = null
@@ -225,6 +228,8 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
             // A quick Stop -> Start would otherwise find the port still taken and pick a random one,
             // which makes every viewer fall back to the slower network search.
             stopping?.join(1500)
+            // Recordings were shared on this port while camera mode was off; camera mode serves them now.
+            ClipShare.pauseForCamera()
             val port = LanUtils.pickPort(PREFERRED_PORT)
             server = CameraServer(port, this).also { it.start() }
             advertiser = Discovery.Advertiser(this, cameraId, port).also { it.start() }
@@ -275,26 +280,19 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
 
     private fun broadcast(m: Msg) {
         connections.values.forEach { it.send(m) }
+        if (m.t != Msg.MOTION) clipConnections.values.forEach { it.send(m) }
     }
 
     /** Requests from a viewer that are not WebRTC signaling. Called on WebSocket threads. */
     private fun onViewerMessage(conn: ViewerConnection, s: CameraStreamer, m: Msg) {
-        if (clipServer.handle(m) { reply -> conn.send(reply) }) return
-        when (m.t) {
-            Msg.MOTION_CFG -> m.cfg?.let { cfg ->
-                main.post {
-                    Log.i(TAG, "${conn.viewerName} changed the movement settings")
-                    MotionPrefs.set(cfg)
-                }
-            }
-            else -> s.onSignal(conn.viewerId, m)
-        }
+        if (!ClipShare.handle(conn, m, clipServer)) s.onSignal(conn.viewerId, m)
     }
 
     /** A viewer that just connected learns the settings and, if there was any, the last movement. */
     private fun sendMotionState(conn: ViewerConnection) {
         main.post {
             conn.send(Msg(t = Msg.MOTION_CFG, cfg = MotionPrefs.config.value))
+            if (conn.clipsOnly) return@post
             val m = motion ?: return@post
             if (m.episodeStart != 0L) conn.send(Msg(t = Msg.MOTION, on = m.moving, ts = m.episodeStart, rp = true))
         }
@@ -417,6 +415,13 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
     }
 
     override fun onViewerReady(conn: ViewerConnection) {
+        if (conn.clipsOnly) {
+            // Browsing recordings only: no video, and not listed as watching.
+            clipConnections.put(conn.viewerId + "#" + System.identityHashCode(conn), conn)
+            conn.onSignal = { m -> ClipShare.handle(conn, m, clipServer) }
+            sendMotionState(conn)
+            return
+        }
         val s = streamer ?: run { conn.close(); return }
         connections.put(conn.viewerId, conn)?.close()
         conn.onSignal = { m -> onViewerMessage(conn, s, m) }
@@ -428,6 +433,10 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
     }
 
     override fun onViewerGone(conn: ViewerConnection) {
+        if (conn.clipsOnly) {
+            clipConnections.values.remove(conn)
+            return
+        }
         if (connections.remove(conn.viewerId, conn)) {
             streamer?.removeViewer(conn.viewerId)
             publishViewers()
@@ -491,7 +500,15 @@ class CameraStreamService : Service(), CameraServer.Callbacks {
         val srv = server
         server = null
         if (srv != null) stopping = thread(name = "BabyCamServerStop") { runCatching { srv.shutdown() } }
+        // Once the port is free again, recordings are shared without camera mode (if that is switched on).
+        val stopped = stopping
+        thread(name = "BabyCamClipShareResume") {
+            stopped?.join(1500)
+            Handler(Looper.getMainLooper()).post { ClipShare.resumeAfterCamera() }
+        }
         connections.clear()
+        clipConnections.values.forEach { it.close() }
+        clipConnections.clear()
         // Before the streamer: a running clip is finished and kept, and the video track must still exist.
         motion?.close()
         motion = null

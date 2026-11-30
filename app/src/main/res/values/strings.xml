@@ -236,7 +236,6 @@
     <string name="recordings_remote_title">Recordings on the camera</string>
     <string name="recordings_empty_local">No recordings yet. Turn on Record clips in Settings to record when there is movement.</string>
     <string name="recordings_empty_remote">No recordings on the camera yet.</string>
-    <string name="recordings_not_connected">Connect to the camera to see its recordings.</string>
     <string name="recordings_refresh">Refresh</string>
     <string name="recordings_with_sound">with sound</string>
     <string name="recordings_delete">Delete</string>
@@ -257,4 +256,21 @@
     <string name="recordings_download_failed">Download failed. Try again.</string>
     <string name="recordings_download">Download</string>
     <string name="recordings_play_failed">Could not play this clip. Check the connection to the camera.</string>
+    <!-- Library -->
+    <string name="library_title">Recordings</string>
+    <string name="library_tile_empty">Clips the camera recorded when there was movement</string>
+    <string name="library_nothing">No camera paired and nothing recorded on this phone yet.</string>
+    <string name="library_source_camera">Recordings on this camera phone</string>
+    <string name="library_connecting">Connecting to the camera phone…</string>
+    <string name="library_unreachable">The camera phone can’t be reached. Make sure BabyCam is open on it and both phones are on the same Wi-Fi.</string>
+    <string name="library_unreachable_cached">The camera phone can’t be reached, so this is the list from last time. Clips you loaded before still play.</string>
+    <string name="library_camera_outdated">The camera phone runs an older BabyCam. Update BabyCam on the camera phone to see its recordings.</string>
+    <plurals name="library_tile_text">
+        <item quantity="one">%1$d recording, newest at %2$s</item>
+        <item quantity="other">%1$d recordings, newest at %2$s</item>
+    </plurals>
+    <plurals name="library_source_local">
+        <item quantity="one">%1$d recording</item>
+        <item quantity="other">%1$d recordings</item>
+    </plurals>
 </resources>

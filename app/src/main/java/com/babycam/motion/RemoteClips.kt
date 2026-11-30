@@ -3,6 +3,8 @@ package com.babycam.motion
 import android.content.Context
 import android.util.Log
 import com.babycam.net.Msg
+import com.babycam.net.WireJson
+import kotlinx.serialization.builtins.ListSerializer
 import com.babycam.pairing.Crypto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,7 @@ object RemoteClips {
     private const val TAG = "BabyCamRemoteClips"
     /** Pieces asked for at once while fetching a clip. */
     private const val WINDOW = 4
+    private const val LIST_FILE = "list.json"
 
     data class State(
         /** Connected to a camera that has clips (sends movement settings). */
@@ -73,17 +76,43 @@ object RemoteClips {
 
     /** A connection to [cameraId] is up; [sender] sends sealed messages to it. Main thread. */
     fun attach(ctx: Context, cameraId: String, sender: (Msg) -> Unit) {
-        app = ctx.applicationContext
-        val d = cacheDir(ctx, cameraId)
-        if (_state.value.cameraId != cameraId) {
-            thumbsAsked.clear()
-            _state.value = State(
-                cameraId = cameraId, thumbs = scan(d, "jpg"), ready = scan(d, "mp4"), saved = SavedClips.get(ctx, cameraId),
-            )
+        select(ctx, cameraId)
+        if (send !== sender) {
+            // A different connection (e.g. the library's) was attached: its fetches cannot continue on this one.
+            streams.values.forEach { it.fail("connection changed") }
+            streams.clear()
+            abortDownload()
         }
-        dir = d
         send = sender
     }
+
+    /**
+     * Shows [cameraId]'s recordings as last seen (list, thumbnails, fetched clips), before or without a connection.
+     * Main thread.
+     */
+    fun select(ctx: Context, cameraId: String) {
+        app = ctx.applicationContext
+        val d = cacheDir(ctx, cameraId)
+        dir = d
+        if (_state.value.cameraId == cameraId) return
+        if (send != null) detach()
+        thumbsAsked.clear()
+        val cached = runCatching {
+            WireJson.decodeFromString(ListSerializer(ClipInfo.serializer()), File(d, LIST_FILE).readText())
+        }.getOrNull()
+        _state.value = State(
+            cameraId = cameraId, thumbs = scan(d, "jpg"), ready = scan(d, "mp4"), saved = SavedClips.get(ctx, cameraId),
+            clips = cached.orEmpty(), loaded = cached != null,
+        )
+    }
+
+    /** Detaches only if [sender] is still the connection in use. */
+    fun detachIf(sender: (Msg) -> Unit) {
+        if (send === sender) detach()
+    }
+
+    /** Whether recordings for [cameraId] can be fetched right now. */
+    fun connectedTo(cameraId: String) = send != null && _state.value.cameraId == cameraId && _state.value.available
 
     /** The camera answered with its movement settings, so it knows the clip requests too. */
     fun markAvailable() {
@@ -186,6 +215,11 @@ object RemoteClips {
         val clips = listPages.distinctBy { it.id }.sortedByDescending { it.start }
         listPages.clear()
         _state.update { it.copy(clips = clips, loading = false, loaded = true) }
+        // Remembered, so the library shows the list while the camera is out of reach.
+        dir?.let { d ->
+            val json = WireJson.encodeToString(ListSerializer(ClipInfo.serializer()), clips)
+            io.execute { runCatching { File(d, LIST_FILE).writeText(json) } }
+        }
         // The camera deleted these (age or space limit, or someone deleted them): drop our copies too.
         val keep = clips.mapTo(HashSet()) { it.id }
         val st = _state.value
@@ -281,6 +315,15 @@ object RemoteClips {
         }
         thumbsAsked.remove(id)
         _state.update { it.copy(thumbs = it.thumbs - id, ready = it.ready - id) }
+    }
+
+    /** The last known clips of [cameraId], newest first, with their cached thumbnails. Blocking; off the main thread. */
+    fun cachedPreview(ctx: Context, cameraId: String): List<Pair<ClipInfo, File?>> {
+        val d = cacheDir(ctx, cameraId)
+        val list = runCatching {
+            WireJson.decodeFromString(ListSerializer(ClipInfo.serializer()), File(d, LIST_FILE).readText())
+        }.getOrNull().orEmpty()
+        return list.map { c -> c to File(d, "${c.id}.jpg").takeIf { ClipStore.isValidId(c.id) && it.isFile } }
     }
 
     /** Deletes everything cached for [cameraId], e.g. after unpairing it. */

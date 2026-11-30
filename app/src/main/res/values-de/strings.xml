@@ -230,7 +230,6 @@
     <string name="recordings_remote_title">Aufnahmen auf der Kamera</string>
     <string name="recordings_empty_local">Noch keine Aufnahmen. Schalte in den Einstellungen „Clips aufnehmen“ ein, um bei Bewegung aufzunehmen.</string>
     <string name="recordings_empty_remote">Noch keine Aufnahmen auf der Kamera.</string>
-    <string name="recordings_not_connected">Verbinde dich mit der Kamera, um ihre Aufnahmen zu sehen.</string>
     <string name="recordings_refresh">Aktualisieren</string>
     <string name="recordings_with_sound">mit Ton</string>
     <string name="recordings_delete">Löschen</string>
@@ -251,4 +250,21 @@
     <string name="recordings_download_failed">Herunterladen fehlgeschlagen. Versuche es erneut.</string>
     <string name="recordings_download">Herunterladen</string>
     <string name="recordings_play_failed">Dieser Clip kann nicht abgespielt werden. Prüfe die Verbindung zur Kamera.</string>
+    <!-- Library -->
+    <string name="library_title">Aufnahmen</string>
+    <string name="library_tile_empty">Clips, die die Kamera bei Bewegung aufgenommen hat</string>
+    <string name="library_nothing">Keine Kamera gekoppelt und noch nichts auf diesem Handy aufgenommen.</string>
+    <string name="library_source_camera">Aufnahmen auf diesem Kamera-Handy</string>
+    <string name="library_connecting">Verbinde mit dem Kamera-Handy…</string>
+    <string name="library_unreachable">Das Kamera-Handy ist nicht erreichbar. Achte darauf, dass BabyCam dort geöffnet ist und beide Handys im selben WLAN sind.</string>
+    <string name="library_unreachable_cached">Das Kamera-Handy ist nicht erreichbar, daher siehst du die Liste vom letzten Mal. Bereits geladene Clips lassen sich abspielen.</string>
+    <string name="library_camera_outdated">Auf dem Kamera-Handy läuft eine ältere BabyCam. Aktualisiere sie, um die Aufnahmen zu sehen.</string>
+    <plurals name="library_tile_text">
+        <item quantity="one">%1$d Aufnahme, neueste um %2$s</item>
+        <item quantity="other">%1$d Aufnahmen, neueste um %2$s</item>
+    </plurals>
+    <plurals name="library_source_local">
+        <item quantity="one">%1$d Aufnahme</item>
+        <item quantity="other">%1$d Aufnahmen</item>
+    </plurals>
 </resources>

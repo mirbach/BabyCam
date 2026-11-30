@@ -32,6 +32,8 @@ class ViewerConnection internal constructor(
         private set
     var viewerName = ""
         private set
+    /** The viewer only browses recordings: no video for it, and it is not listed as watching. */
+    val clipsOnly: Boolean get() = hs.clipsOnly
     /** Pairing confirmation code, shown on both phones while [awaitingApproval]. */
     var code = ""
         private set
@@ -97,6 +99,8 @@ class ViewerConnection internal constructor(
                 val m = Msg.decode(raw) ?: return fail(Msg.ERR_PROTOCOL)
                 when (val r = hs.onHello(m)) {
                     is CameraHandshake.HelloResult.Challenge -> {
+                        // Not in camera mode: only recordings are on offer.
+                        if (!cb.streaming && !hs.clipsOnly) return fail(Msg.ERR_NOT_STREAMING)
                         ws.send(r.msg.encode())
                         stage = STAGE_AUTH
                     }
@@ -156,6 +160,8 @@ class CameraServer(port: Int, private val cb: Callbacks) :
     interface Callbacks {
         val cameraId: String
         val cameraName: String
+        /** True in camera mode; otherwise only recordings ([Msg.MODE_CLIPS]) are served. */
+        val streaming: Boolean get() = true
         fun keyFor(viewerId: String, pairing: Boolean): ByteArray?
         /** A viewer proved it knows the QR secret. Return false to refuse at once (e.g. another pairing is pending). */
         fun onPairRequest(conn: ViewerConnection): Boolean

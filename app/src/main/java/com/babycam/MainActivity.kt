@@ -19,11 +19,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import android.net.Uri
+import com.babycam.motion.ClipStore
+import com.babycam.pairing.PairingStore
 import com.babycam.service.Notifications
 import com.babycam.service.ViewerService
 import com.babycam.ui.BabyCamTheme
 import com.babycam.ui.CameraScreen
 import com.babycam.ui.HomeScreen
+import com.babycam.ui.LibraryScreen
 import com.babycam.ui.LocalRecordingsScreen
 import com.babycam.ui.RemoteRecordingsScreen
 import com.babycam.ui.SettingsScreen
@@ -58,7 +62,9 @@ private object Routes {
     const val WATCH = "watch"
     const val SETTINGS = "settings"
     const val RECORDINGS_LOCAL = "recordings_local"
-    const val RECORDINGS_REMOTE = "recordings_remote"
+    const val LIBRARY = "library"
+    const val LIBRARY_CAMERA = "library/{cameraId}"
+    fun library(cameraId: String) = "library/" + Uri.encode(cameraId)
 }
 
 @Composable
@@ -89,7 +95,24 @@ private fun BabyCamNav() {
                 onViewer = { nav.navigate(Routes.VIEWER) },
                 onOpenWatch = { nav.navigate(Routes.WATCH) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
+                onLibrary = {
+                    // With one camera and nothing recorded here, go straight to that camera's recordings.
+                    val cameras = PairingStore.cameras.value
+                    if (cameras.size == 1 && ClipStore.clips.value.isEmpty()) nav.navigate(Routes.library(cameras[0].id))
+                    else nav.navigate(Routes.LIBRARY)
+                },
             )
+        }
+        composable(Routes.LIBRARY) {
+            LibraryScreen(
+                onBack = { nav.popBackStack() },
+                onCamera = { nav.navigate(Routes.library(it)) },
+                onLocal = { nav.navigate(Routes.RECORDINGS_LOCAL) },
+            )
+        }
+        composable(Routes.LIBRARY_CAMERA) { entry ->
+            val id = entry.arguments?.getString("cameraId").orEmpty()
+            RemoteRecordingsScreen(cameraId = id, onBack = { nav.popBackStack() })
         }
         composable(Routes.CAMERA) {
             CameraScreen(onBack = { nav.popBackStack() }, onSettings = { nav.navigate(Routes.SETTINGS) })
@@ -98,14 +121,13 @@ private fun BabyCamNav() {
             SettingsScreen(
                 onBack = { nav.popBackStack() },
                 onLocalRecordings = { nav.navigate(Routes.RECORDINGS_LOCAL) },
-                onRemoteRecordings = { nav.navigate(Routes.RECORDINGS_REMOTE) },
+                onRemoteRecordings = {
+                    ViewerService.state.value.cameraId?.let { nav.navigate(Routes.library(it)) }
+                },
             )
         }
         composable(Routes.RECORDINGS_LOCAL) {
             LocalRecordingsScreen(onBack = { nav.popBackStack() })
-        }
-        composable(Routes.RECORDINGS_REMOTE) {
-            RemoteRecordingsScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.VIEWER) {
             ViewerListScreen(

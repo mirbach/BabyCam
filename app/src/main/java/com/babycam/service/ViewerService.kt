@@ -474,8 +474,8 @@ class ViewerService : Service() {
             viewerSession?.close()
             runCatching { client.close() }
             if (round == myRound) {
+                cameraSend?.let { RemoteClips.detachIf(it) }
                 cameraSend = null
-                RemoteClips.detach()
                 // Don't show a stale battery level while reconnecting.
                 _state.update {
                     it.copy(

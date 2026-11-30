@@ -234,7 +234,6 @@
     <string name="recordings_remote_title">التسجيلات على الكاميرا</string>
     <string name="recordings_empty_local">لا توجد تسجيلات بعد. شغّل «تسجيل مقاطع» في الإعدادات للتسجيل عند وجود حركة.</string>
     <string name="recordings_empty_remote">لا توجد تسجيلات على الكاميرا بعد.</string>
-    <string name="recordings_not_connected">اتصل بالكاميرا لرؤية تسجيلاتها.</string>
     <string name="recordings_refresh">تحديث</string>
     <string name="recordings_with_sound">مع صوت</string>
     <string name="recordings_delete">حذف</string>
@@ -255,4 +254,29 @@
     <string name="recordings_download_failed">فشل التنزيل. حاول مرة أخرى.</string>
     <string name="recordings_download">تنزيل</string>
     <string name="recordings_play_failed">تعذّر تشغيل هذا المقطع. تحقّق من الاتصال بالكاميرا.</string>
+    <!-- Library -->
+    <string name="library_title">التسجيلات</string>
+    <string name="library_tile_empty">مقاطع سجّلتها الكاميرا عند وجود حركة</string>
+    <string name="library_nothing">لا توجد كاميرا مقترنة ولم يُسجَّل شيء على هذا الهاتف بعد.</string>
+    <string name="library_source_camera">التسجيلات على هاتف الكاميرا هذا</string>
+    <string name="library_connecting">جارٍ الاتصال بهاتف الكاميرا…</string>
+    <string name="library_unreachable">تعذّر الوصول إلى هاتف الكاميرا. تأكّد من أن BabyCam مفتوح عليه وأن الهاتفين على شبكة Wi-Fi نفسها.</string>
+    <string name="library_unreachable_cached">تعذّر الوصول إلى هاتف الكاميرا، لذلك هذه هي القائمة من آخر مرة. المقاطع التي حمّلتها سابقًا ما زالت تعمل.</string>
+    <string name="library_camera_outdated">يعمل على هاتف الكاميرا إصدار أقدم من BabyCam. حدّثه لرؤية تسجيلاته.</string>
+    <plurals name="library_tile_text">
+        <item quantity="zero">لا توجد تسجيلات</item>
+        <item quantity="one">تسجيل واحد، الأحدث في %2$s</item>
+        <item quantity="two">تسجيلان، الأحدث في %2$s</item>
+        <item quantity="few">%1$d تسجيلات، الأحدث في %2$s</item>
+        <item quantity="many">%1$d تسجيلًا، الأحدث في %2$s</item>
+        <item quantity="other">%1$d تسجيل، الأحدث في %2$s</item>
+    </plurals>
+    <plurals name="library_source_local">
+        <item quantity="zero">لا توجد تسجيلات</item>
+        <item quantity="one">تسجيل واحد</item>
+        <item quantity="two">تسجيلان</item>
+        <item quantity="few">%1$d تسجيلات</item>
+        <item quantity="many">%1$d تسجيلًا</item>
+        <item quantity="other">%1$d تسجيل</item>
+    </plurals>
 </resources>

@@ -90,6 +90,8 @@ data class Msg(
 
         const val MODE_PAIR = "pair"
         const val MODE_AUTH = "auth"
+        /** Like [MODE_AUTH], but only for recordings: the camera starts no video for this connection. */
+        const val MODE_CLIPS = "clips"
 
         const val ERR_PROTOCOL = "protocol"
         const val ERR_UNKNOWN = "unknown_viewer"
@@ -102,6 +104,8 @@ data class Msg(
         const val ERR_DENIED = "denied"
         /** The other phone runs a BabyCam version without protocol [PROTOCOL_VERSION]. */
         const val ERR_OLD_VERSION = "old_version"
+        /** The phone is not in camera mode right now; only [MODE_CLIPS] connections are taken. */
+        const val ERR_NOT_STREAMING = "not_streaming"
 
         fun decode(raw: String): Msg? = runCatching { WireJson.decodeFromString(serializer(), raw) }.getOrNull()
     }

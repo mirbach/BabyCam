@@ -53,10 +53,16 @@ class ViewerHandshake(
     private val cameraId: String,
     private val key: ByteArray,
     private val pairing: Boolean,
+    /** Only for recordings: no video is started. Part of the signed transcript. */
+    clipsOnly: Boolean = false,
 ) {
     private val name = myName.take(MAX_NAME)
     private val nc = Crypto.nonce()
-    private val mode = if (pairing) Msg.MODE_PAIR else Msg.MODE_AUTH
+    private val mode = when {
+        pairing -> Msg.MODE_PAIR
+        clipsOnly -> Msg.MODE_CLIPS
+        else -> Msg.MODE_AUTH
+    }
     private val eph: KeyPair = Crypto.ecKeyPair()
     private val pk = Crypto.publicB64(eph)
 
@@ -98,6 +104,9 @@ class CameraHandshake(
         private set
     var pairing = false
         private set
+    /** The viewer only wants recordings ([Msg.MODE_CLIPS]). */
+    var clipsOnly = false
+        private set
     private var key: ByteArray? = null
     private var transcript: Transcript? = null
     private var shared: ByteArray? = null
@@ -126,13 +135,13 @@ class CameraHandshake(
         if (m.to != myId) return HelloResult.Reject(Msg.ERR_WRONG_CAMERA)
         val isPair = when (m.mode) {
             Msg.MODE_PAIR -> true
-            Msg.MODE_AUTH -> false
+            Msg.MODE_AUTH, Msg.MODE_CLIPS -> false
             else -> return HelloResult.Reject(Msg.ERR_PROTOCOL)
         }
         val ecdh = Crypto.ecdh(eph, viewerPk) ?: return HelloResult.Reject(Msg.ERR_PROTOCOL)
         val k = keyFor(vid, isPair)
             ?: return HelloResult.Reject(if (isPair) Msg.ERR_PAIRING_CLOSED else Msg.ERR_UNKNOWN)
-        val mode = if (isPair) Msg.MODE_PAIR else Msg.MODE_AUTH
+        val mode = m.mode ?: return HelloResult.Reject(Msg.ERR_PROTOCOL)
         val t = Transcript(mode, viewerNonce, ns, myId, vid, viewerPk, pk, vName, name)
         key = k
         shared = ecdh
@@ -140,6 +149,7 @@ class CameraHandshake(
         viewerId = vid
         viewerName = vName.ifBlank { "Viewer" }
         pairing = isPair
+        clipsOnly = mode == Msg.MODE_CLIPS
         return HelloResult.Challenge(
             Msg(
                 t = Msg.CHALLENGE, v = PROTOCOL_VERSION, id = myId, name = name, nonce = ns, pk = pk,
