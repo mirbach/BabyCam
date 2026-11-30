@@ -233,7 +233,6 @@
     <string name="recordings_not_connected">Verbinde dich mit der Kamera, um ihre Aufnahmen zu sehen.</string>
     <string name="recordings_refresh">Aktualisieren</string>
     <string name="recordings_with_sound">mit Ton</string>
-    <string name="recordings_fetch_failed">Dieser Clip konnte nicht geladen werden. Tippe, um es erneut zu versuchen.</string>
     <string name="recordings_delete">Löschen</string>
     <string name="recordings_delete_question">Diese Aufnahme löschen?</string>
     <string name="recordings_delete_all">Alle Aufnahmen löschen</string>
@@ -246,4 +245,10 @@
     <string name="camera_motion_recording">Gerade Bewegung, nimmt auf</string>
     <string name="watch_motion">Bewegung</string>
     <string name="watch_settings">Einstellungen und Aufnahmen</string>
+    <string name="recordings_saved">gespeichert</string>
+    <string name="recordings_saved_to_videos">In Videos gespeichert</string>
+    <string name="recordings_downloading">Wird geladen: %1$d %%</string>
+    <string name="recordings_download_failed">Herunterladen fehlgeschlagen. Versuche es erneut.</string>
+    <string name="recordings_download">Herunterladen</string>
+    <string name="recordings_play_failed">Dieser Clip kann nicht abgespielt werden. Prüfe die Verbindung zur Kamera.</string>
 </resources>

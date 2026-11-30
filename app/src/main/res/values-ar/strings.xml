@@ -237,7 +237,6 @@
     <string name="recordings_not_connected">اتصل بالكاميرا لرؤية تسجيلاتها.</string>
     <string name="recordings_refresh">تحديث</string>
     <string name="recordings_with_sound">مع صوت</string>
-    <string name="recordings_fetch_failed">تعذّر تحميل هذا المقطع. اضغط للمحاولة مرة أخرى.</string>
     <string name="recordings_delete">حذف</string>
     <string name="recordings_delete_question">حذف هذا التسجيل؟</string>
     <string name="recordings_delete_all">حذف كل التسجيلات</string>
@@ -250,4 +249,10 @@
     <string name="camera_motion_recording">توجد حركة الآن، جارٍ التسجيل</string>
     <string name="watch_motion">حركة</string>
     <string name="watch_settings">الإعدادات والتسجيلات</string>
+    <string name="recordings_saved">محفوظ</string>
+    <string name="recordings_saved_to_videos">تم الحفظ في الفيديوهات</string>
+    <string name="recordings_downloading">جارٍ التنزيل %1$d %%</string>
+    <string name="recordings_download_failed">فشل التنزيل. حاول مرة أخرى.</string>
+    <string name="recordings_download">تنزيل</string>
+    <string name="recordings_play_failed">تعذّر تشغيل هذا المقطع. تحقّق من الاتصال بالكاميرا.</string>
 </resources>

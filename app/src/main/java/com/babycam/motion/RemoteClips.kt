@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
@@ -38,6 +39,8 @@ object RemoteClips {
         val ready: Map<String, File> = emptyMap(),
         /** The last fetch that failed. */
         val failed: String? = null,
+        /** Clips saved to this phone's videos (Movies/BabyCam). */
+        val saved: Set<String> = emptySet(),
     )
 
     private val _state = MutableStateFlow(State())
@@ -45,12 +48,19 @@ object RemoteClips {
 
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "BabyCamRemoteClips") }
 
-    // Only touched on the main thread.
+    /** Set and cleared on the main thread; also read by the player's loader thread. */
+    @Volatile
     private var send: ((Msg) -> Unit)? = null
+    private val streams = ConcurrentHashMap<String, ClipStream>()
+
+    // Only touched on the main thread.
     private var dir: File? = null
     private val listPages = ArrayList<ClipInfo>()
     private val thumbsAsked = HashSet<String>()
     private var download: Download? = null
+    private var app: Context? = null
+    /** Saved to the phone's videos once the fetch is done. */
+    private var saveWhenReady: String? = null
 
     private class Download(val id: String, val part: File, val raf: RandomAccessFile) {
         var size = -1L
@@ -58,14 +68,18 @@ object RemoteClips {
         var received = 0L
         var inFlight = 0
         val got = HashSet<Long>()
+        val requested = HashSet<Long>()
     }
 
     /** A connection to [cameraId] is up; [sender] sends sealed messages to it. Main thread. */
     fun attach(ctx: Context, cameraId: String, sender: (Msg) -> Unit) {
+        app = ctx.applicationContext
         val d = cacheDir(ctx, cameraId)
         if (_state.value.cameraId != cameraId) {
             thumbsAsked.clear()
-            _state.value = State(cameraId = cameraId, thumbs = scan(d, "jpg"), ready = scan(d, "mp4"))
+            _state.value = State(
+                cameraId = cameraId, thumbs = scan(d, "jpg"), ready = scan(d, "mp4"), saved = SavedClips.get(ctx, cameraId),
+            )
         }
         dir = d
         send = sender
@@ -79,6 +93,8 @@ object RemoteClips {
     /** The connection ended. Main thread. */
     fun detach() {
         send = null
+        streams.values.forEach { it.fail("connection to the camera ended") }
+        streams.clear()
         abortDownload()
         thumbsAsked.clear()
         _state.update { it.copy(available = false, loading = false) }
@@ -107,8 +123,31 @@ object RemoteClips {
         download = dl
         _state.update { it.copy(downloading = id, progress = 0f, failed = null) }
         dl.inFlight = 1
+        dl.requested += 0L
         dl.nextOff = ClipServer.CHUNK.toLong()
         s(Msg(t = Msg.CLIP_GET, clip = id, off = 0))
+    }
+
+    /** Fetches [id] if needed, then saves it to this phone's videos, in Movies/BabyCam. */
+    fun download(id: String) {
+        if (!ClipStore.isValidId(id) || id in _state.value.saved) return
+        saveWhenReady = id
+        val ready = _state.value.ready[id]
+        if (ready != null) save(id, ready) else fetch(id)
+    }
+
+    private fun save(id: String, file: File) {
+        saveWhenReady = null
+        val ctx = app ?: return
+        val cameraId = _state.value.cameraId ?: return
+        val start = _state.value.clips.firstOrNull { it.id == id }?.start ?: id.toLong()
+        io.execute {
+            if (SavedClips.save(ctx, cameraId, id, start, file)) {
+                _state.update { it.copy(saved = it.saved + id) }
+            } else {
+                _state.update { it.copy(failed = id) }
+            }
+        }
     }
 
     fun delete(id: String) {
@@ -163,13 +202,28 @@ object RemoteClips {
         }
     }
 
+    /**
+     * Starts or joins playback of [id] straight from the camera; null when not connected. Any thread.
+     * The player and a download can read the same clip at once: each takes only the pieces it asked for.
+     */
+    fun openStream(id: String): ClipStream? {
+        if (!ClipStore.isValidId(id) || send == null) return null
+        return streams.computeIfAbsent(id) { ClipStream(id) { m -> send?.invoke(m) } }
+    }
+
+    /** The player for [id] closed. */
+    fun closeStream(id: String) {
+        streams.remove(id)?.fail("closed")
+    }
+
     private fun onData(m: Msg) {
-        val dl = download ?: return
-        if (m.clip != dl.id) return
-        dl.inFlight--
-        val size = m.size
         val off = m.off ?: -1L
         val bytes = m.data?.let { Crypto.unb64OrNull(it) }
+        m.clip?.let { streams[it] }?.onData(off, m.size, bytes)
+        val dl = download ?: return
+        if (m.clip != dl.id || !dl.requested.remove(off)) return
+        dl.inFlight--
+        val size = m.size
         if (size == null || bytes == null || off < 0 || off + bytes.size > size || (dl.size >= 0 && dl.size != size)) {
             Log.w(TAG, "clip ${dl.id} is not available")
             abortDownload(failed = true)
@@ -183,6 +237,7 @@ object RemoteClips {
         }
         while (dl.inFlight < WINDOW && dl.nextOff < size) {
             send?.invoke(Msg(t = Msg.CLIP_GET, clip = dl.id, off = dl.nextOff))
+            dl.requested += dl.nextOff
             dl.nextOff += ClipServer.CHUNK
             dl.inFlight++
         }
@@ -197,6 +252,9 @@ object RemoteClips {
             val f = File(dl.part.parentFile, "${dl.id}.mp4")
             if (dl.part.renameTo(f)) {
                 _state.update { it.copy(downloading = null, ready = it.ready + (dl.id to f)) }
+                if (saveWhenReady == dl.id) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (saveWhenReady == dl.id) save(dl.id, f)
+                }
             } else {
                 dl.part.delete()
                 _state.update { it.copy(downloading = null, failed = dl.id) }
@@ -207,6 +265,7 @@ object RemoteClips {
     private fun abortDownload(failed: Boolean = false) {
         val dl = download ?: return
         download = null
+        if (saveWhenReady == dl.id) saveWhenReady = null
         io.execute {
             runCatching { dl.raf.close() }
             dl.part.delete()
@@ -228,6 +287,7 @@ object RemoteClips {
     fun deleteCache(ctx: Context, cameraId: String) {
         val d = cacheDir(ctx, cameraId)
         io.execute { d.deleteRecursively() }
+        SavedClips.forget(ctx, cameraId)
         if (_state.value.cameraId == cameraId) _state.value = State()
     }
 

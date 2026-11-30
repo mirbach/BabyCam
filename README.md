@@ -27,7 +27,7 @@ Video and sound never leave your network. They go straight from one phone to the
 - 🌙 **Nightlight theme.** Dark, low-glare screens made for a dark nursery
 - 🔋 **Camera battery level** shown on the viewer, coral when it drops to 20%
 - 🔔 **Silent alerts** when the camera can't be reached or the picture freezes for 30 seconds, so they never wake the baby
-- 👣 **Optional movement detection and clips.** Off until you switch it on in Settings. A silent notification on the viewer when the baby moves, and a clip recorded on the camera phone while there is movement, which you browse with thumbnails and play on the viewer
+- 👣 **Optional movement detection and clips.** Off until you switch it on in Settings. A silent notification on the viewer when the baby moves, and a clip recorded on the camera phone while there is movement, which you browse with thumbnails on the viewer, play straight from the camera, and download to the viewer's videos if you want to keep it
 - 📴 **Works with the screen off** on both phones. The camera's notification stays on the lock screen, so it's always clear the camera is on
 - 📶 **Works when your router has no internet**, even with mobile data switched on
 
@@ -45,7 +45,7 @@ You need two phones with **Android 12 or newer**.
 3. On your phone, tap **Use as Viewer → Pair camera** and scan the code. On the camera phone, check that both phones show the same 4-digit code and tap **Allow**. Video and sound start.
 4. Next time, open **Use as Viewer** and tap the camera in the list. No scanning needed.
 
-**Movement and recordings:** open **Settings** (the gear on the start screen, or on the viewer while watching). Switch on **Detect movement** for a silent notification on the viewer, and **Record clips** to record while there is movement. **Browse recordings** shows the camera's clips with a thumbnail; tap one to load and play it.
+**Movement and recordings:** open **Settings** (the gear on the start screen, or on the viewer while watching). Switch on **Detect movement** for a silent notification on the viewer, and **Record clips** to record while there is movement. **Browse recordings** shows the camera's clips with a thumbnail; tap one and it plays at once, streamed from the camera. **Download** in the player saves it to the viewer's videos (Movies/BabyCam).
 
 > [!TIP]
 > For a whole night, keep the camera phone plugged in, and tap **Allow running unrestricted** on the camera screen so battery saving doesn't stop the stream.

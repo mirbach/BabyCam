@@ -239,7 +239,6 @@
     <string name="recordings_not_connected">Connect to the camera to see its recordings.</string>
     <string name="recordings_refresh">Refresh</string>
     <string name="recordings_with_sound">with sound</string>
-    <string name="recordings_fetch_failed">Could not load this clip. Tap to try again.</string>
     <string name="recordings_delete">Delete</string>
     <string name="recordings_delete_question">Delete this recording?</string>
     <string name="recordings_delete_all">Delete all recordings</string>
@@ -252,4 +251,10 @@
     <string name="camera_motion_recording">Movement right now, recording</string>
     <string name="watch_motion">Movement</string>
     <string name="watch_settings">Settings and recordings</string>
+    <string name="recordings_saved">saved</string>
+    <string name="recordings_saved_to_videos">Saved to Videos</string>
+    <string name="recordings_downloading">Downloading %1$d %%</string>
+    <string name="recordings_download_failed">Download failed. Try again.</string>
+    <string name="recordings_download">Download</string>
+    <string name="recordings_play_failed">Could not play this clip. Check the connection to the camera.</string>
 </resources>

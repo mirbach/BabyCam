@@ -1,11 +1,10 @@
 package com.babycam.ui
 
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import android.view.WindowManager
-import android.widget.MediaController
-import android.widget.VideoView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +28,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -46,7 +47,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +63,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.ui.PlayerView
 import com.babycam.R
+import com.babycam.motion.ClipDataSource
 import com.babycam.motion.ClipInfo
 import com.babycam.motion.ClipStore
 import com.babycam.motion.RemoteClips
@@ -83,7 +91,7 @@ fun LocalRecordingsScreen(onBack: () -> Unit) {
         onBack = onBack,
         thumb = { ClipStore.thumb(it.id) },
         row = { clip, play ->
-            ClipRowState(ready = true, onTap = { ClipStore.video(clip.id)?.let(play) })
+            ClipRowState(onTap = { ClipStore.video(clip.id)?.let { play(PlaySource.Local(it)) } })
         },
         onDelete = { ClipStore.delete(it.id) },
         empty = stringResource(R.string.recordings_empty_local),
@@ -99,20 +107,16 @@ fun LocalRecordingsScreen(onBack: () -> Unit) {
     }
 }
 
-/** Clips on the camera this phone is watching, fetched over the paired connection. */
+/**
+ * Clips on the camera this phone is watching. A tap plays the clip straight from the camera; the player offers to
+ * download it to this phone's videos.
+ */
 @Composable
 fun RemoteRecordingsScreen(onBack: () -> Unit) {
     val st by RemoteClips.state.collectAsStateWithLifecycle()
-    var wantPlay by rememberSaveable { mutableStateOf<String?>(null) }
-    var playing by remember { mutableStateOf<File?>(null) }
+    var playing by remember { mutableStateOf<PlaySource?>(null) }
 
     LaunchedEffect(st.available) { if (st.available) RemoteClips.refresh() }
-    // Plays the clip the user tapped as soon as it has arrived.
-    LaunchedEffect(st.ready, wantPlay) {
-        val f = wantPlay?.let { st.ready[it] } ?: return@LaunchedEffect
-        wantPlay = null
-        playing = f
-    }
 
     RecordingsList(
         title = stringResource(R.string.recordings_remote_title),
@@ -124,16 +128,14 @@ fun RemoteRecordingsScreen(onBack: () -> Unit) {
         },
         row = { clip, _ ->
             ClipRowState(
-                ready = st.ready.containsKey(clip.id),
                 progress = if (st.downloading == clip.id) st.progress else null,
                 failed = st.failed == clip.id,
+                saved = clip.id in st.saved,
                 onTap = {
+                    // A copy fetched earlier plays from this phone; otherwise it streams from the camera.
                     val f = st.ready[clip.id]
-                    if (f != null) playing = f
-                    else if (st.available && st.downloading == null) {
-                        wantPlay = clip.id
-                        RemoteClips.fetch(clip.id)
-                    }
+                    if (f != null) playing = PlaySource.Local(f, clip)
+                    else if (st.available) playing = PlaySource.Remote(clip)
                 },
             )
         },
@@ -150,10 +152,19 @@ fun RemoteRecordingsScreen(onBack: () -> Unit) {
     )
 }
 
+/** What the player shows: a file on this phone, or a clip read from the camera as it plays. */
+private sealed interface PlaySource {
+    /** Set for a camera clip, which can then be downloaded from the player. */
+    val remoteClip: ClipInfo?
+
+    data class Local(val file: File, override val remoteClip: ClipInfo? = null) : PlaySource
+    data class Remote(override val remoteClip: ClipInfo) : PlaySource
+}
+
 private class ClipRowState(
-    val ready: Boolean,
     val progress: Float? = null,
     val failed: Boolean = false,
+    val saved: Boolean = false,
     val onTap: () -> Unit,
 )
 
@@ -163,19 +174,19 @@ private fun RecordingsList(
     clips: List<ClipInfo>,
     onBack: () -> Unit,
     thumb: @Composable (ClipInfo) -> File?,
-    row: @Composable (ClipInfo, play: (File) -> Unit) -> ClipRowState,
+    row: @Composable (ClipInfo, play: (PlaySource) -> Unit) -> ClipRowState,
     onDelete: (ClipInfo) -> Unit,
     empty: String?,
     loading: Boolean = false,
     onRefresh: (() -> Unit)? = null,
     onDeleteAll: (() -> Unit)? = null,
-    playing: File? = null,
+    playing: PlaySource? = null,
     onClosePlayer: (() -> Unit)? = null,
 ) {
     // The baby's pictures stay out of screenshots and the Recents thumbnail, like the live view.
     SecureWindow()
     val c = MaterialTheme.colorScheme
-    var localPlaying by remember { mutableStateOf<File?>(null) }
+    var localPlaying by remember { mutableStateOf<PlaySource?>(null) }
     var confirmDelete by remember { mutableStateOf<ClipInfo?>(null) }
 
     Scaffold(
@@ -258,13 +269,14 @@ private fun ClipRow(clip: ClipInfo, thumbFile: File?, state: ClipRowState, onDel
                 add("%d:%02d".format(seconds / 60, seconds % 60))
                 add(Formatter.formatShortFileSize(ctx, clip.size))
                 if (clip.snd) add(stringResource(R.string.recordings_with_sound))
+                if (state.saved) add(stringResource(R.string.recordings_saved))
             }.joinToString(" · ")
             Text(details, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             when {
                 state.progress != null -> LinearProgressIndicator(
                     progress = { state.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
-                state.failed -> Text(stringResource(R.string.recordings_fetch_failed), style = MaterialTheme.typography.bodySmall, color = c.error)
+                state.failed -> Text(stringResource(R.string.recordings_download_failed), style = MaterialTheme.typography.bodySmall, color = c.error)
             }
         }
         IconButton(onClick = onDelete) {
@@ -295,9 +307,40 @@ private fun ConfirmDialog(title: String, confirm: String, onConfirm: () -> Unit,
     )
 }
 
-/** Full-screen playback of a clip file, kept out of screenshots like the live picture. */
+/**
+ * Full-screen playback, kept out of screenshots like the live picture. A camera clip plays while it is being read
+ * from the camera; a Download button saves it to this phone's videos.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun ClipPlayer(file: File, onClose: () -> Unit) {
+private fun ClipPlayer(source: PlaySource, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var problem by remember(source) { mutableStateOf(false) }
+    val player = remember(source) {
+        ExoPlayer.Builder(ctx).build().apply {
+            when (source) {
+                is PlaySource.Local -> setMediaItem(MediaItem.fromUri(Uri.fromFile(source.file)))
+                is PlaySource.Remote -> setMediaSource(
+                    ProgressiveMediaSource.Factory { ClipDataSource() }
+                        .createMediaSource(MediaItem.fromUri(ClipDataSource.uriFor(source.remoteClip.id)))
+                )
+            }
+            addListener(object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) {
+                    problem = true
+                }
+            })
+            playWhenReady = true
+            prepare()
+        }
+    }
+    DisposableEffect(player) {
+        onDispose {
+            player.release()
+            if (source is PlaySource.Remote) RemoteClips.closeStream(source.remoteClip.id)
+        }
+    }
+
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         DisposableEffect(window) {
@@ -306,23 +349,49 @@ private fun ClipPlayer(file: File, onClose: () -> Unit) {
         }
         Box(Modifier.fillMaxSize().background(Nightlight.Video)) {
             AndroidView(
-                factory = { ctx ->
-                    VideoView(ctx).apply {
-                        val controller = MediaController(ctx)
-                        controller.setAnchorView(this)
-                        setMediaController(controller)
-                        setVideoPath(file.path)
-                        setOnPreparedListener { start() }
-                    }
-                },
-                onRelease = { it.stopPlayback() },
-                modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
+                factory = { PlayerView(it).apply { this.player = player } },
+                modifier = Modifier.fillMaxSize(),
             )
+            if (problem) {
+                Text(
+                    stringResource(R.string.recordings_play_failed),
+                    color = Nightlight.OnCoral,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.align(Alignment.Center).padding(32.dp)
+                        .background(Nightlight.Coral, MaterialTheme.shapes.large).padding(horizontal = 18.dp, vertical = 12.dp),
+                )
+            }
             FilledIconButton(
                 onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().navigationBarsPadding().padding(16.dp),
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = Nightlight.GlassLight, contentColor = Nightlight.Ink),
             ) { Icon(Icons.Filled.Close, stringResource(R.string.recordings_close)) }
+            source.remoteClip?.let { clip ->
+                DownloadButton(clip, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp))
+            }
         }
     }
+}
+
+/** Saves a camera clip to this phone's videos, with its progress, and says when it is done. */
+@Composable
+private fun DownloadButton(clip: ClipInfo, modifier: Modifier) {
+    val st by RemoteClips.state.collectAsStateWithLifecycle()
+    val label = when {
+        clip.id in st.saved -> stringResource(R.string.recordings_saved_to_videos)
+        st.downloading == clip.id -> stringResource(R.string.recordings_downloading, (st.progress * 100).toInt())
+        st.failed == clip.id -> stringResource(R.string.recordings_download_failed)
+        else -> stringResource(R.string.recordings_download)
+    }
+    val enabled = clip.id !in st.saved && st.downloading == null && (st.available || clip.id in st.ready)
+    Button(
+        onClick = { RemoteClips.download(clip.id) },
+        enabled = enabled,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Nightlight.Amber, contentColor = Nightlight.OnAmber,
+            disabledContainerColor = Nightlight.GlassLight, disabledContentColor = Nightlight.Ink,
+        ),
+        modifier = modifier,
+    ) { Text(label, style = MaterialTheme.typography.labelLarge) }
 }
