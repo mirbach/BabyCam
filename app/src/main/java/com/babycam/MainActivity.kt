@@ -5,7 +5,16 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.core.EaseIn
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -38,6 +47,9 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+private const val ENTER_MS = 260
+private const val EXIT_MS = 200
+
 private object Routes {
     const val HOME = "home"
     const val CAMERA = "camera"
@@ -53,7 +65,24 @@ private object Routes {
 private fun BabyCamNav() {
     val nav = rememberNavController()
     val ctx = LocalContext.current
-    NavHost(navController = nav, startDestination = Routes.HOME) {
+    // Short, gentle slides: forward comes in from the end side, back returns from the start side.
+    val dir = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    NavHost(
+        navController = nav,
+        startDestination = Routes.HOME,
+        enterTransition = {
+            slideInHorizontally(tween(ENTER_MS, easing = EaseOut)) { dir * it / 8 } + fadeIn(tween(ENTER_MS, easing = EaseOut))
+        },
+        exitTransition = {
+            slideOutHorizontally(tween(EXIT_MS, easing = EaseIn)) { -dir * it / 16 } + fadeOut(tween(EXIT_MS, easing = EaseIn))
+        },
+        popEnterTransition = {
+            slideInHorizontally(tween(ENTER_MS, easing = EaseOut)) { -dir * it / 16 } + fadeIn(tween(ENTER_MS, easing = EaseOut))
+        },
+        popExitTransition = {
+            slideOutHorizontally(tween(EXIT_MS, easing = EaseIn)) { dir * it / 8 } + fadeOut(tween(EXIT_MS, easing = EaseIn))
+        },
+    ) {
         composable(Routes.HOME) {
             HomeScreen(
                 onCamera = { nav.navigate(Routes.CAMERA) },
