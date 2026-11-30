@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 internal object AppVersion {
     private val TAG = Regex("""v?(\d{1,6}(?:\.\d{1,6}){0,3})""")
     private val LEADING = Regex("""^v?(\d{1,6}(?:\.\d{1,6}){0,3})""")
+    private val PREVIEW = Regex("""-(preview|beta|rc)""", RegexOption.IGNORE_CASE)
 
     /** A release tag must be a plain version, nothing else. */
     fun parseTag(tag: String): List<Int>? =
@@ -17,7 +18,10 @@ internal object AppVersion {
     fun parseInstalled(name: String): List<Int>? =
         LEADING.find(name.trim())?.groupValues?.get(1)?.split('.')?.map { it.toInt() }
 
-    /** True only when [tag] is a clearly higher version than [installed]; anything unreadable is not newer. */
+    /**
+     * True only when [tag] is a clearly higher version than [installed]; anything unreadable is not newer.
+     * A preview build ("1.1.0-preview1") counts as older than the release of the same number.
+     */
     fun isNewer(tag: String, installed: String): Boolean {
         val a = parseTag(tag) ?: return false
         val b = parseInstalled(installed) ?: return false
@@ -26,7 +30,7 @@ internal object AppVersion {
             val y = b.getOrElse(i) { 0 }
             if (x != y) return x > y
         }
-        return false
+        return PREVIEW.containsMatchIn(installed)
     }
 
     /** "v1.0.2" -> "1.0.2", for display. */

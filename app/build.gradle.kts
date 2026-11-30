@@ -15,8 +15,8 @@ android {
         applicationId = "com.babycam"
         minSdk = 31
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.1.0-preview1"
     }
 
     val releaseStoreFile = providers.gradleProperty("BABYCAM_RELEASE_STORE_FILE").orNull
