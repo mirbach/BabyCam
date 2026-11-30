@@ -514,7 +514,7 @@ class ViewerService : Service() {
             alertedProblem = problem
             if (problem != null) Notifications.alert(
                 this, PROBLEM_ALERT_ID, L10n.str(R.string.alert_problem_title),
-                L10n.str(R.string.alert_problem_text, name, problem), insistent = false,
+                L10n.str(R.string.alert_problem_text, name, problem),
             )
             else Notifications.cancel(this, PROBLEM_ALERT_ID)
         }
@@ -538,7 +538,7 @@ class ViewerService : Service() {
     }
 
     private fun fatal(message: String) {
-        // The monitor was working and now has stopped for good: that must not be silent.
+        // The monitor was working and now has stopped for good: that must not go unnoticed.
         if (everStreamed) Notifications.alert(this, ALERT_ID, L10n.str(R.string.viewer_stopped_title), message)
         everStreamed = false
         _state.update { it.copy(active = false, status = Status.ERROR, message = message, audioLevel = 0f) }

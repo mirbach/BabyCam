@@ -127,8 +127,8 @@
     <!-- Notifications -->
     <string name="channel_status">Camera &amp; viewer status</string>
     <string name="channel_status_desc">Shown while BabyCam is streaming or listening</string>
-    <string name="channel_alarm">Monitor alarms</string>
-    <string name="channel_alarm_desc">Rings like an alarm when the viewer loses the camera, so a silent monitor never goes unnoticed</string>
+    <string name="channel_alarm">Monitor alerts</string>
+    <string name="channel_alarm_desc">Shows a silent alert when the viewer loses the camera, so a stopped monitor never goes unnoticed. It makes no sound, so it cannot wake the baby.</string>
     <string name="notif_stop">Stop</string>
     <string name="notif_camera_title">BabyCam camera is on</string>
     <string name="notif_camera_waiting">Waiting for a viewer</string>

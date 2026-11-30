@@ -8,8 +8,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
@@ -27,12 +25,12 @@ object Notifications {
      */
     const val CHANNEL_CAMERA = "babycam_camera_live"
     /**
-     * High-importance channel for "the monitor is not working". Uses the alarm sound and alarm volume,
-     * so it still rings when the phone is on silent or vibrate.
-     * A channel's sound cannot change after it is created, hence the new id (the old one is deleted).
+     * High-importance channel for "the monitor is not working": shown as a heads-up banner and on the
+     * lock screen, but with no sound and no vibration, so it never wakes a sleeping baby.
+     * A channel's sound cannot change after it is created, hence the new id (the older ones are deleted).
      */
-    const val CHANNEL_ALARM = "babycam_alarm"
-    private const val OLD_CHANNEL_ALERT = "babycam_alert"
+    const val CHANNEL_ALERT = "babycam_alert_silent"
+    private val OLD_ALERT_CHANNELS = listOf("babycam_alert", "babycam_alarm")
 
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -51,44 +49,33 @@ object Notifications {
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ALARM, L10n.str(R.string.channel_alarm), NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationChannel(CHANNEL_ALERT, L10n.str(R.string.channel_alarm), NotificationManager.IMPORTANCE_HIGH).apply {
                 description = L10n.str(R.string.channel_alarm_desc)
-                val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                setSound(
-                    sound,
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 600, 300, 600, 300, 600)
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         )
-        runCatching { nm.deleteNotificationChannel(OLD_CHANNEL_ALERT) }
+        OLD_ALERT_CHANNELS.forEach { runCatching { nm.deleteNotificationChannel(it) } }
     }
 
-    /**
-     * Posts (or replaces) an alarm about the monitor. [insistent] alarms repeat their sound
-     * until the notification is opened or dismissed.
-     */
-    fun alert(ctx: Context, id: Int, title: String, text: String, insistent: Boolean = true) {
+    /** Posts (or replaces) a silent alert about the monitor. */
+    fun alert(ctx: Context, id: Int, title: String, text: String) {
         val open = PendingIntent.getActivity(
             ctx, 0,
             Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = Notification.Builder(ctx, CHANNEL_ALARM)
+        val n = Notification.Builder(ctx, CHANNEL_ALERT)
             .setSmallIcon(R.drawable.ic_stat_babycam)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
-            .setCategory(Notification.CATEGORY_ALARM)
+            .setCategory(Notification.CATEGORY_ERROR)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        if (insistent) n.flags = n.flags or Notification.FLAG_INSISTENT
         update(ctx, id, n)
     }
 

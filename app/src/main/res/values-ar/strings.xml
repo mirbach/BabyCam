@@ -121,8 +121,8 @@
     <!-- Notifications -->
     <string name="channel_status">حالة الكاميرا والمشاهِد</string>
     <string name="channel_status_desc">يظهر أثناء بث BabyCam أو استماعه</string>
-    <string name="channel_alarm">إنذارات المراقبة</string>
-    <string name="channel_alarm_desc">يرن كالمنبّه عندما يفقد المشاهِد الكاميرا، حتى لا يمرّ توقف المراقبة دون أن تلاحظه</string>
+    <string name="channel_alarm">تنبيهات المراقبة</string>
+    <string name="channel_alarm_desc">يعرض تنبيهًا صامتًا عندما يفقد المشاهِد الكاميرا، حتى لا يمرّ توقف المراقبة دون أن تلاحظه. لا يصدر أي صوت، فلا يوقظ الطفل.</string>
     <string name="notif_stop">إيقاف</string>
     <string name="notif_camera_title">كاميرا BabyCam تعمل</string>
     <string name="notif_camera_waiting">بانتظار مشاهِد</string>

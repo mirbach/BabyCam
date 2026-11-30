@@ -121,8 +121,8 @@
     <!-- Notifications -->
     <string name="channel_status">Status von Kamera und Empfänger</string>
     <string name="channel_status_desc">Wird angezeigt, solange BabyCam überträgt oder zuhört</string>
-    <string name="channel_alarm">Monitor-Alarme</string>
-    <string name="channel_alarm_desc">Klingelt wie ein Wecker, wenn der Empfänger die Kamera verliert, damit ein stummer Monitor nie unbemerkt bleibt</string>
+    <string name="channel_alarm">Monitor-Hinweise</string>
+    <string name="channel_alarm_desc">Zeigt einen lautlosen Hinweis, wenn der Empfänger die Kamera verliert, damit ein ausgefallener Monitor nie unbemerkt bleibt. Er macht kein Geräusch und weckt das Baby nicht.</string>
     <string name="notif_stop">Stopp</string>
     <string name="notif_camera_title">BabyCam-Kamera ist an</string>
     <string name="notif_camera_waiting">Wartet auf einen Empfänger</string>
