@@ -167,8 +167,17 @@ class CameraStreamer(ctx: Context, private val onProblem: (String?) -> Unit = {}
         }
     }
 
+    /** Called after the camera was switched, e.g. so movement detection starts over. */
+    @Volatile
+    var onCameraSwitched: (() -> Unit)? = null
+
     fun switchCamera() {
-        capturer.switchCamera(null)
+        capturer.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
+            override fun onCameraSwitchDone(isFrontCamera: Boolean) {
+                onCameraSwitched?.invoke()
+            }
+            override fun onCameraSwitchError(errorDescription: String?) {}
+        })
     }
 
     fun close() {

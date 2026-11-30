@@ -10,6 +10,8 @@ import android.os.SystemClock
 import android.util.Log
 import com.babycam.L10n
 import com.babycam.R
+import com.babycam.motion.MotionConfig
+import com.babycam.motion.RemoteClips
 import com.babycam.net.Discovery
 import com.babycam.net.Msg
 import com.babycam.net.PROTOCOL_VERSION
@@ -67,6 +69,10 @@ class ViewerService : Service() {
         val cameraProblem: String? = null,
         /** While pairing waits for approval on the camera: the code both phones show. */
         val pairCode: String? = null,
+        /** Movement at the camera right now. */
+        val motion: Boolean = false,
+        /** The camera's movement settings; null until it sends them (older cameras never do). */
+        val cameraMotion: MotionConfig? = null,
     )
 
     companion object {
@@ -74,6 +80,7 @@ class ViewerService : Service() {
         private const val NOTIF_ID = 2
         private const val ALERT_ID = 3
         private const val PROBLEM_ALERT_ID = 4
+        private const val MOTION_ID = 6
         private const val ACTION_STOP = "com.babycam.action.STOP_VIEWER"
         private const val EXTRA_CAMERA_ID = "camera_id"
         private const val EXTRA_PAIR = "pair_payload"
@@ -126,6 +133,11 @@ class ViewerService : Service() {
             Notifications.alert(ctx, ALERT_ID, L10n.str(R.string.viewer_stopped_title), L10n.str(R.string.viewer_stopped_text))
         }
 
+        /** Changes the movement settings of the connected camera. */
+        fun setCameraMotion(cfg: MotionConfig) {
+            instance?.cameraSend?.invoke(Msg(t = Msg.MOTION_CFG, cfg = cfg.sanitized()))
+        }
+
         fun setMuted(muted: Boolean) {
             _state.update { it.copy(muted = muted) }
             instance?.session?.setMuted(muted)
@@ -159,6 +171,13 @@ class ViewerService : Service() {
 
     @Volatile
     private var streamedThisRound = false
+
+    /** Sends a sealed message to the camera while connected. */
+    @Volatile
+    private var cameraSend: ((Msg) -> Unit)? = null
+
+    /** Start of the newest movement already reported (camera clock); 0 = none yet on this run. Main thread. */
+    private var lastMotionTs = 0L
 
     /** Why the last stream ended, shown while retrying (e.g. the network blocks direct connections). */
     @Volatile
@@ -236,6 +255,7 @@ class ViewerService : Service() {
             )
         }
         everStreamed = false
+        lastMotionTs = 0L
         clearAlerts()
         startWatchdog()
         startLoop(target)
@@ -388,9 +408,14 @@ class ViewerService : Service() {
             // Seal and send under one lock: answer and ICE candidates come from different threads, and
             // the camera drops any sequence number that arrives out of order.
             val sendLock = Any()
+            val sealed: (Msg) -> Unit = { m -> synchronized(sendLock) { client.sendSafe(channel.seal(m.encode())) } }
+            if (round == myRound) {
+                cameraSend = sealed
+                RemoteClips.attach(this, target.cameraId, sealed)
+            }
             viewerSession = ViewerSession(
                 sink = videoSink,
-                send = { m -> synchronized(sendLock) { client.sendSafe(channel.seal(m.encode())) } },
+                send = sealed,
                 listener = object : ViewerSession.Listener {
                     override fun onConnected() {
                         if (round != myRound) return
@@ -433,6 +458,13 @@ class ViewerService : Service() {
                         _state.update { it.copy(cameraBattery = level.coerceIn(0, 100), cameraCharging = m.chg == true) }
                     }
                     Msg.CAM_STATUS -> if (round == myRound) _state.update { it.copy(cameraProblem = m.reason?.take(120)) }
+                    Msg.MOTION -> if (round == myRound) onMotion(m)
+                    Msg.MOTION_CFG -> if (round == myRound) {
+                        _state.update { it.copy(cameraMotion = m.cfg?.sanitized()) }
+                        RemoteClips.markAvailable()
+                    }
+                    Msg.CLIP_LIST, Msg.CLIP_NEW, Msg.CLIP_THUMB, Msg.CLIP_DATA, Msg.CLIP_DEL ->
+                        if (round == myRound) RemoteClips.onMessage(m)
                     else -> viewerSession.onSignal(m)
                 }
             }
@@ -442,12 +474,38 @@ class ViewerService : Service() {
             viewerSession?.close()
             runCatching { client.close() }
             if (round == myRound) {
+                cameraSend = null
+                RemoteClips.detach()
                 // Don't show a stale battery level while reconnecting.
                 _state.update {
-                    it.copy(audioLevel = 0f, cameraBattery = null, cameraCharging = false, videoStalled = false, cameraProblem = null)
+                    it.copy(
+                        audioLevel = 0f, cameraBattery = null, cameraCharging = false, videoStalled = false, cameraProblem = null,
+                        motion = false, cameraMotion = null,
+                    )
                 }
             }
         }
+    }
+
+    /**
+     * Movement at the camera: shown over the picture while it lasts, and as one silent notification that is updated
+     * for later movement. Movement from before this phone connected is reported once, when it reconnects after
+     * missing it; the very first connection only learns where things stand.
+     */
+    private fun onMotion(m: Msg) {
+        val ts = m.ts ?: return
+        _state.update { it.copy(motion = m.on == true) }
+        val firstReplay = m.rp == true && lastMotionTs == 0L
+        if (ts <= lastMotionTs) return
+        lastMotionTs = ts
+        if (firstReplay) return
+        val name = _state.value.cameraName ?: L10n.str(R.string.viewer_the_camera)
+        val time = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(ts))
+        Notifications.motion(
+            this, MOTION_ID,
+            L10n.str(R.string.motion_notif_title, name),
+            L10n.str(R.string.motion_notif_text, time),
+        )
     }
 
     private fun errorText(reason: String?, pairing: Boolean) = when (reason) {

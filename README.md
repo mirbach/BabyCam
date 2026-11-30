@@ -27,6 +27,7 @@ Video and sound never leave your network. They go straight from one phone to the
 - 🌙 **Nightlight theme.** Dark, low-glare screens made for a dark nursery
 - 🔋 **Camera battery level** shown on the viewer, coral when it drops to 20%
 - 🔔 **Silent alerts** when the camera can't be reached or the picture freezes for 30 seconds, so they never wake the baby
+- 👣 **Optional movement detection and clips.** Off until you switch it on in Settings. A silent notification on the viewer when the baby moves, and a clip recorded on the camera phone while there is movement, which you browse with thumbnails and play on the viewer
 - 📴 **Works with the screen off** on both phones. The camera's notification stays on the lock screen, so it's always clear the camera is on
 - 📶 **Works when your router has no internet**, even with mobile data switched on
 
@@ -44,6 +45,8 @@ You need two phones with **Android 12 or newer**.
 3. On your phone, tap **Use as Viewer → Pair camera** and scan the code. On the camera phone, check that both phones show the same 4-digit code and tap **Allow**. Video and sound start.
 4. Next time, open **Use as Viewer** and tap the camera in the list. No scanning needed.
 
+**Movement and recordings:** open **Settings** (the gear on the start screen, or on the viewer while watching). Switch on **Detect movement** for a silent notification on the viewer, and **Record clips** to record while there is movement. **Browse recordings** shows the camera's clips with a thumbnail; tap one to load and play it.
+
 > [!TIP]
 > For a whole night, keep the camera phone plugged in, and tap **Allow running unrestricted** on the camera screen so battery saving doesn't stop the stream.
 
@@ -58,7 +61,8 @@ You need two phones with **Android 12 or newer**.
 | **Signaling** | After login, every message is encrypted and authenticated with AES-256-GCM and numbered against replay. This ties the WebRTC fingerprints to the paired phones and blocks a man-in-the-middle on the LAN. Device names and keys are covered by the handshake signature. |
 | **Key storage** | Pairing keys are encrypted at rest with an AES-GCM key held in the Android Keystore. |
 | **Finding each other** | The camera announces itself over mDNS (`_babycam._tcp`), so other devices on your Wi-Fi can see that a BabyCam camera is running. The viewer tries the last known address first, then searches, and retries as soon as Wi-Fi returns. |
-| **Screens** | The pairing code and the live picture are kept out of screenshots, screen recordings and the recent-apps view. App data is excluded from backups and phone-to-phone transfer. |
+| **Recordings** | Off by default. Clips are written to the camera phone's app-private storage (not the gallery, not backed up) and reach a viewer only on request, over the same encrypted signaling channel, to paired viewers. While recording is on, the camera's lock-screen notification says so. Clips are deleted after 7 days, and the oldest ones once all clips take up 2 GB. |
+| **Screens** | The pairing code, the live picture and recordings are kept out of screenshots, screen recordings and the recent-apps view. App data is excluded from backups and phone-to-phone transfer. |
 | **Update check** | Once a day the app asks `api.github.com` for the latest release, with no account or device data. That's its only connection outside your network; it only accepts download links from this repository's releases. |
 | **Verify the APK** | Each release lists the APK's SHA-256. The signing certificate's SHA-256 is always `85:1b:c1:b8:3a:83:82:31:ce:14:10:ee:d5:52:b5:a6:72:bd:2d:0d:cd:b5:1b:d4:5c:b6:e8:d5:f5:91:22:a0`; check it with `apksigner verify --print-certs BabyCam.apk`. |
 
