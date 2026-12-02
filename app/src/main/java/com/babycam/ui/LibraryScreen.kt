@@ -128,8 +128,8 @@ fun LibraryScreen(onBack: () -> Unit, onCamera: (String) -> Unit, onLocal: () ->
         topBar = { BabyTopBar(stringResource(R.string.library_title), onBack) },
     ) { pad ->
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+            Modifier.scaffoldBody(pad).fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = readableSidePadding()).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (cameras.isEmpty() && local.isEmpty()) {

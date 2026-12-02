@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -56,37 +58,48 @@ fun ScanScreen(onBack: () -> Unit, onPayload: (String) -> Unit) {
         topBar = { BabyTopBar(stringResource(R.string.scan_title), onBack) },
     ) { pad ->
         Box(
-            Modifier.padding(pad).padding(horizontal = 18.dp).padding(bottom = 18.dp).fillMaxSize()
+            Modifier.scaffoldBody(pad).padding(horizontal = 18.dp).padding(bottom = 18.dp).fillMaxSize()
                 .clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             PermissionGate(listOf(Manifest.permission.CAMERA), stringResource(R.string.scan_permission_rationale)) {
-                QrScannerView(Modifier.fillMaxSize()) { raw ->
-                    if (handled) return@QrScannerView
-                    PairingPayload.parse(raw).fold(
-                        onSuccess = {
-                            handled = true
-                            onPayload(raw)
-                        },
-                        onFailure = { error = (it as? InvalidQrException)?.reason?.text ?: R.string.qr_unreadable },
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // On its side the hint moves to the end, so it no longer covers the frame.
+                    val landscape = maxWidth > maxHeight
+                    val hintWidth = 280.dp
+                    val frameSize = minOf(240.dp, maxHeight * 0.7f)
+                    QrScannerView(Modifier.fillMaxSize()) { raw ->
+                        if (handled) return@QrScannerView
+                        PairingPayload.parse(raw).fold(
+                            onSuccess = {
+                                handled = true
+                                onPayload(raw)
+                            },
+                            onFailure = { error = (it as? InvalidQrException)?.reason?.text ?: R.string.qr_unreadable },
+                        )
+                    }
+                    // Viewfinder frame, centred in the room the hint leaves.
+                    Box(
+                        Modifier.fillMaxSize().padding(end = if (landscape) hintWidth + 16.dp else 0.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            Modifier.size(frameSize)
+                                .border(3.dp, Nightlight.Amber, RoundedCornerShape(32.dp))
+                        )
+                    }
+                    Text(
+                        stringResource(error ?: R.string.scan_hint),
+                        color = if (error != null) Nightlight.Coral else Nightlight.Ink,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(if (landscape) Alignment.CenterEnd else Alignment.BottomCenter)
+                            .padding(16.dp)
+                            .then(if (landscape) Modifier.width(hintWidth) else Modifier.fillMaxWidth())
+                            .background(Nightlight.Glass, RoundedCornerShape(24.dp))
+                            .padding(16.dp),
                     )
                 }
-                // Viewfinder frame
-                Box(
-                    Modifier.align(Alignment.Center).size(240.dp)
-                        .border(3.dp, Nightlight.Amber, RoundedCornerShape(32.dp))
-                )
-                Text(
-                    stringResource(error ?: R.string.scan_hint),
-                    color = if (error != null) Nightlight.Coral else Nightlight.Ink,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp)
-                        .fillMaxWidth()
-                        .background(Nightlight.Glass, RoundedCornerShape(24.dp))
-                        .padding(16.dp),
-                )
             }
         }
     }

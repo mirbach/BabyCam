@@ -11,8 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,11 +74,12 @@ fun HomeScreen(
     val viewer by ViewerService.state.collectAsStateWithLifecycle()
     val c = MaterialTheme.colorScheme
     NotificationPermissionRequest()
+    val landscape = isLandscape()
 
     Scaffold(containerColor = c.background) { pad ->
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 24.dp),
+            Modifier.scaffoldBody(pad).fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = readableSidePadding(22.dp, maxContent = 900.dp), vertical = if (landscape) 16.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -114,22 +117,38 @@ fun HomeScreen(
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(top = 8.dp),
             )
-            RoleCard(
-                icon = R.drawable.ic_videocam,
-                title = stringResource(R.string.role_camera),
-                description = stringResource(R.string.role_camera_desc),
-                badge = if (cam.running) stringResource(R.string.badge_running) else null,
-                highlighted = true,
-                onClick = onCamera,
-            )
-            RoleCard(
-                icon = R.drawable.ic_smartphone,
-                title = stringResource(R.string.role_viewer),
-                description = stringResource(R.string.role_viewer_desc),
-                badge = if (viewer.active) stringResource(R.string.badge_watching) else null,
-                highlighted = false,
-                onClick = if (viewer.active) onOpenWatch else onViewer,
-            )
+            val cameraCard = @Composable { modifier: Modifier ->
+                RoleCard(
+                    icon = R.drawable.ic_videocam,
+                    title = stringResource(R.string.role_camera),
+                    description = stringResource(R.string.role_camera_desc),
+                    badge = if (cam.running) stringResource(R.string.badge_running) else null,
+                    highlighted = true,
+                    onClick = onCamera,
+                    modifier = modifier,
+                )
+            }
+            val viewerCard = @Composable { modifier: Modifier ->
+                RoleCard(
+                    icon = R.drawable.ic_smartphone,
+                    title = stringResource(R.string.role_viewer),
+                    description = stringResource(R.string.role_viewer_desc),
+                    badge = if (viewer.active) stringResource(R.string.badge_watching) else null,
+                    highlighted = false,
+                    onClick = if (viewer.active) onOpenWatch else onViewer,
+                    modifier = modifier,
+                )
+            }
+            if (landscape) {
+                // Side by side, the same height, so both roles fit on screen without scrolling.
+                Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    cameraCard(Modifier.weight(1f).fillMaxHeight())
+                    viewerCard(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                cameraCard(Modifier.fillMaxWidth())
+                viewerCard(Modifier.fillMaxWidth())
+            }
             LibraryTile(onOpen = onLibrary)
             Spacer(Modifier.size(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -228,6 +247,7 @@ private fun RoleCard(
     badge: String?,
     highlighted: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val c = MaterialTheme.colorScheme
     Card(
@@ -238,7 +258,7 @@ private fun RoleCard(
             contentColor = c.onSurface,
         ),
         border = if (highlighted) null else BorderStroke(1.dp, c.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

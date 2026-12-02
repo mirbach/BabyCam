@@ -11,8 +11,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,9 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -35,6 +44,35 @@ import com.babycam.R
 import com.babycam.rtc.Rtc
 import com.babycam.rtc.TextureVideoView
 import org.webrtc.VideoSink
+
+/** True when the window is wider than it is tall: a phone on its side, or a tablet in landscape. */
+@Composable
+fun isLandscape(): Boolean {
+    val cfg = LocalConfiguration.current
+    return cfg.screenWidthDp > cfg.screenHeightDp
+}
+
+/** Widest a column of cards and text gets; on a wide screen anything wider reads as stretched. */
+val ReadableWidth = 640.dp
+
+/**
+ * Side padding that keeps content at most [maxContent] wide and centred, but never less than [min].
+ * On a phone held upright this is just [min].
+ */
+@Composable
+fun readableSidePadding(min: Dp = 18.dp, maxContent: Dp = ReadableWidth): Dp {
+    val width = LocalConfiguration.current.screenWidthDp.dp
+    return maxOf(min, (width - maxContent) / 2)
+}
+
+/**
+ * The body of a Scaffold: its padding, plus room for a camera cutout at the side when the phone is
+ * on its side, which the Scaffold leaves out.
+ */
+@Composable
+fun Modifier.scaffoldBody(pad: PaddingValues): Modifier =
+    padding(pad).consumeWindowInsets(pad)
+        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
 
 /** Requests [permissions] and shows [content] once all are granted. */
 @Composable

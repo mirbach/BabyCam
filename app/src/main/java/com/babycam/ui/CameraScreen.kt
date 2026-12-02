@@ -14,15 +14,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -85,7 +89,7 @@ fun CameraScreen(onBack: () -> Unit, onSettings: () -> Unit) {
             }
         },
     ) { pad ->
-        Box(Modifier.padding(pad)) {
+        Box(Modifier.scaffoldBody(pad)) {
             PermissionGate(
                 listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO),
                 stringResource(R.string.camera_permission_rationale),
@@ -99,9 +103,7 @@ fun CameraScreen(onBack: () -> Unit, onSettings: () -> Unit) {
 @Composable
 private fun CameraContent(onStopped: () -> Unit, onSettings: () -> Unit) {
     val ctx = LocalContext.current
-    val c = MaterialTheme.colorScheme
     val st by CameraStreamService.state.collectAsStateWithLifecycle()
-    val pairedViewers by PairingStore.viewers.collectAsStateWithLifecycle()
     var dimmed by rememberSaveable { mutableStateOf(false) }
     var showQr by rememberSaveable { mutableStateOf(CameraPrefs.showQr(ctx) ?: PairingStore.viewers.value.isEmpty()) }
 
@@ -109,101 +111,162 @@ private fun CameraContent(onStopped: () -> Unit, onSettings: () -> Unit) {
         if (!CameraStreamService.state.value.running) CameraStreamService.start(ctx)
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp).padding(bottom = 16.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            StatusLine(st)
-            WifiPill()
+    val onShowQr: (Boolean) -> Unit = { showQr = it; CameraPrefs.setShowQr(ctx, it) }
+    val onStop: () -> Unit = {
+        CameraStreamService.stop(ctx)
+        onStopped()
+    }
 
-            val vpn by VpnWatcher.active.collectAsStateWithLifecycle()
-            if (vpn) {
-                Text(
-                    stringResource(R.string.camera_vpn_warning),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = c.error,
-                    modifier = Modifier.fillMaxWidth()
-                        .background(c.errorContainer.copy(alpha = 0.35f), MaterialTheme.shapes.large).padding(14.dp),
-                )
-            }
-
-            val streamer = CameraStreamService.streamer
-            if (st.running && streamer != null) {
-                Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        .clip(MaterialTheme.shapes.large).background(Nightlight.Video)
-                ) {
-                    RtcVideo(
-                        modifier = Modifier.fillMaxSize(),
-                        key = streamer,
-                        attach = { streamer.videoTrack.addSink(it) },
-                        detach = { streamer.videoTrack.removeSink(it) },
-                    )
-                    Text(
-                        stringResource(R.string.camera_preview),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Nightlight.Ink,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
-                            .background(Nightlight.GlassLight, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth > maxHeight) {
+            // On its side: the preview takes the full height on the start side, everything else
+            // scrolls in a pane next to it. The pane gets what a 16:9 preview leaves over, within limits.
+            val gap = 18.dp
+            val previewWidth = (maxHeight - 16.dp) * 16f / 9f
+            val pane = (maxWidth - previewWidth - gap * 3).coerceIn(300.dp, maxOf(300.dp, maxWidth * 0.5f))
+            Row(
+                Modifier.fillMaxSize().padding(start = gap, end = gap, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    CameraPreview(st, Modifier.aspectRatio(16f / 9f))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SoftButton(stringResource(R.string.camera_switch), { streamer.switchCamera() }, Modifier.weight(1f))
-                    SoftButton(stringResource(R.string.camera_dim), { dimmed = true }, Modifier.weight(1f))
-                }
-            }
-
-            MotionCard(st, onSettings)
-
-            NotificationsOffHint()
-
-            if (st.running) PairCard(st, showQr, onShowQr = { showQr = it; CameraPrefs.setShowQr(ctx, it) })
-
-            if (pairedViewers.isNotEmpty()) {
                 Column(
-                    Modifier.fillMaxWidth().background(c.surfaceContainerLow, MaterialTheme.shapes.large)
-                        .padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 6.dp),
+                    Modifier.width(pane).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Text(stringResource(R.string.paired_viewers), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
-                    pairedViewers.forEach { v ->
-                        val watching = st.viewers.contains(v.name)
-                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(v.name, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    stringResource(if (watching) R.string.watching_now else R.string.not_connected),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (watching) c.primary else c.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = {
-                                PairingStore.removeViewer(v.id)
-                                CameraStreamService.disconnectViewer(v.id)
-                            }) { Icon(Icons.Filled.Delete, stringResource(R.string.unpair_named, v.name), tint = c.onSurfaceVariant) }
-                        }
-                    }
+                    StatusLine(st)
+                    WifiPill()
+                    VpnWarning()
+                    CameraButtons(st, onDim = { dimmed = true })
+                    CameraDetails(st, showQr, onShowQr, onSettings, onStop)
                 }
             }
-
-            BatteryOptimizationHint()
-
-            BigButton(stringResource(R.string.camera_stop), danger = true, onClick = {
-                CameraStreamService.stop(ctx)
-                onStopped()
-            })
-            Text(
-                stringResource(R.string.camera_background_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = c.onSurfaceVariant,
-            )
+        } else {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                StatusLine(st)
+                WifiPill()
+                VpnWarning()
+                if (st.running && CameraStreamService.streamer != null) {
+                    CameraPreview(st, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    CameraButtons(st, onDim = { dimmed = true })
+                }
+                CameraDetails(st, showQr, onShowQr, onSettings, onStop)
+            }
         }
 
         if (dimmed) DimOverlay(onWake = { dimmed = false })
     }
 
     st.approval?.let { ApprovalDialog(it) }
+}
+
+/** What the camera sees. Until the camera is running it is a dark box with a spinner. */
+@Composable
+private fun CameraPreview(st: CameraStreamService.State, modifier: Modifier) {
+    val streamer = CameraStreamService.streamer
+    Box(modifier.clip(MaterialTheme.shapes.large).background(Nightlight.Video)) {
+        if (st.running && streamer != null) {
+            RtcVideo(
+                modifier = Modifier.fillMaxSize(),
+                key = streamer,
+                attach = { streamer.videoTrack.addSink(it) },
+                detach = { streamer.videoTrack.removeSink(it) },
+            )
+            Text(
+                stringResource(R.string.camera_preview),
+                style = MaterialTheme.typography.labelMedium,
+                color = Nightlight.Ink,
+                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
+                    .background(Nightlight.GlassLight, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        } else if (st.error == null) {
+            CircularProgressIndicator(color = Nightlight.Amber, trackColor = Nightlight.Card, modifier = Modifier.align(Alignment.Center))
+        }
+    }
+}
+
+/** Switch between front and back camera, and dim the screen while streaming. */
+@Composable
+private fun CameraButtons(st: CameraStreamService.State, onDim: () -> Unit) {
+    val streamer = CameraStreamService.streamer
+    if (!st.running || streamer == null) return
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SoftButton(stringResource(R.string.camera_switch), { streamer.switchCamera() }, Modifier.weight(1f))
+        SoftButton(stringResource(R.string.camera_dim), onDim, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun VpnWarning() {
+    val c = MaterialTheme.colorScheme
+    val vpn by VpnWatcher.active.collectAsStateWithLifecycle()
+    if (!vpn) return
+    Text(
+        stringResource(R.string.camera_vpn_warning),
+        style = MaterialTheme.typography.bodyMedium,
+        color = c.error,
+        modifier = Modifier.fillMaxWidth()
+            .background(c.errorContainer.copy(alpha = 0.35f), MaterialTheme.shapes.large).padding(14.dp),
+    )
+}
+
+/** Everything below the preview: motion, pairing, paired phones and the stop button. */
+@Composable
+private fun CameraDetails(
+    st: CameraStreamService.State,
+    showQr: Boolean,
+    onShowQr: (Boolean) -> Unit,
+    onSettings: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val pairedViewers by PairingStore.viewers.collectAsStateWithLifecycle()
+
+    MotionCard(st, onSettings)
+
+    NotificationsOffHint()
+
+    if (st.running) PairCard(st, showQr, onShowQr)
+
+    if (pairedViewers.isNotEmpty()) {
+        Column(
+            Modifier.fillMaxWidth().background(c.surfaceContainerLow, MaterialTheme.shapes.large)
+                .padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 6.dp),
+        ) {
+            Text(stringResource(R.string.paired_viewers), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+            pairedViewers.forEach { v ->
+                val watching = st.viewers.contains(v.name)
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(v.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(if (watching) R.string.watching_now else R.string.not_connected),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (watching) c.primary else c.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = {
+                        PairingStore.removeViewer(v.id)
+                        CameraStreamService.disconnectViewer(v.id)
+                    }) { Icon(Icons.Filled.Delete, stringResource(R.string.unpair_named, v.name), tint = c.onSurfaceVariant) }
+                }
+            }
+        }
+    }
+
+    BatteryOptimizationHint()
+
+    BigButton(stringResource(R.string.camera_stop), danger = true, onClick = onStop)
+    Text(
+        stringResource(R.string.camera_background_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = c.onSurfaceVariant,
+    )
 }
 
 /** Whether this camera watches for movement or records, with a way to the settings. */

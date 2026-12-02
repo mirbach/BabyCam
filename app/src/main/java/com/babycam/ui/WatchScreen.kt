@@ -11,19 +11,32 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -54,14 +67,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.babycam.R
 import com.babycam.service.ViewerService
-import com.babycam.service.VpnWatcher
 import com.babycam.service.ViewerService.Status
+import com.babycam.service.VpnWatcher
 import kotlin.math.sqrt
 
 /** At or below this level (and not charging) the camera battery turns coral. */
@@ -84,157 +98,271 @@ fun WatchScreen(onSettings: () -> Unit, onClose: () -> Unit) {
     SecureWindow()
     val streaming = st.status == Status.STREAMING
 
-    Box(Modifier.fillMaxSize().background(Nightlight.Video)) {
-        RtcVideo(
-            modifier = Modifier.fillMaxSize(),
-            key = Unit,
-            attach = { ViewerService.videoSink.setTarget(it) },
-            detach = { ViewerService.videoSink.setTarget(null) },
-            keepScreenOn = true,
-        )
+    BoxWithConstraints(Modifier.fillMaxSize().background(Nightlight.Video)) {
+        // On its side the controls move into a pane at the end, next to the picture instead of over it.
+        // The pane gets what a full-height 16:9 picture leaves over, but stays wide enough for its buttons.
+        val landscape = maxWidth > maxHeight
+        val pane = (maxWidth - maxHeight * 16f / 9f).coerceIn(248.dp, 340.dp)
 
-        if (!streaming) {
+        // The same video surface in both layouts, so turning the phone does not restart the picture.
+        Box(
+            if (landscape) {
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .padding(end = pane + PaneMargin * 2)
+            } else {
+                Modifier.fillMaxSize()
+            }
+        ) {
+            RtcVideo(
+                modifier = Modifier.fillMaxSize(),
+                key = Unit,
+                attach = { ViewerService.videoSink.setTarget(it) },
+                detach = { ViewerService.videoSink.setTarget(null) },
+                keepScreenOn = true,
+            )
+            if (!streaming) ConnectingCard(st, onClose, Modifier.align(Alignment.Center))
+            CameraWarning(st, Modifier.align(Alignment.Center))
+        }
+
+        if (landscape) {
+            WatchSidePane(
+                st, vpn, onSettings, onClose,
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.safeDrawing).padding(PaneMargin).width(pane),
+            )
+        } else {
             Column(
-                Modifier.align(Alignment.Center).padding(32.dp)
-                    .background(Nightlight.Glass, RoundedCornerShape(28.dp)).padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LivePill(st)
+                    Spacer(Modifier.weight(1f))
+                    st.cameraBattery?.let { BatteryPill(level = it, charging = st.cameraCharging) }
+                }
+                MotionPill(st)
+                ViewerWifiPill()
+            }
+
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(12.dp)
+                    .background(Nightlight.Glass, RoundedCornerShape(32.dp)).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (st.status != Status.ERROR) CircularProgressIndicator(color = Nightlight.Amber, trackColor = Nightlight.Card)
-                Text(
-                    statusText(st),
-                    color = Nightlight.Ink,
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                )
-                val code = st.pairCode
-                if (st.status == Status.APPROVAL && code != null) {
-                    Text(
-                        code,
-                        color = Nightlight.Amber,
-                        // Digits read left to right in every language.
-                        style = MaterialTheme.typography.displayMedium.copy(textDirection = TextDirection.Ltr),
-                        modifier = Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
-                    )
+                SoundMeter(level = meterLevel(st))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MuteButton(st)
+                    Spacer(Modifier.size(12.dp))
+                    SettingsButton(onSettings)
+                    Spacer(Modifier.weight(1f))
+                    StopButton(onClose)
                 }
-                if (st.status == Status.ERROR) {
-                    Button(
-                        onClick = onClose,
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Nightlight.Amber, contentColor = Nightlight.OnAmber),
-                    ) { Text(stringResource(R.string.back), style = MaterialTheme.typography.titleMedium) }
-                }
+                WatchHints(st, vpn)
             }
-        }
-
-        Column(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val name = st.cameraName ?: stringResource(R.string.role_camera)
-                StatusPill(
-                    if (streaming) stringResource(R.string.watch_live, name) else name,
-                    dot = if (streaming) Nightlight.Amber else Nightlight.Muted,
-                    container = Nightlight.GlassLight,
-                    content = Nightlight.Ink,
-                )
-                Spacer(Modifier.weight(1f))
-                st.cameraBattery?.let { BatteryPill(level = it, charging = st.cameraCharging) }
-            }
-            if (streaming && st.motion) {
-                StatusPill(
-                    stringResource(R.string.watch_motion),
-                    dot = Nightlight.Coral,
-                    container = Nightlight.GlassLight,
-                    content = Nightlight.Ink,
-                )
-            }
-            // The viewer's own Wi-Fi, to compare with the name shown on the camera phone.
-            WifiPill(
-                container = Nightlight.GlassLight,
-                content = Nightlight.Ink,
-                muted = Nightlight.Muted,
-                accent = Nightlight.Amber,
-            )
-        }
-
-        // Connected but something is wrong on the camera side: say so over the picture.
-        val warning = when {
-            !streaming -> null
-            st.cameraProblem != null -> st.cameraProblem
-            st.videoStalled -> stringResource(R.string.watch_frozen)
-            else -> null
-        }
-        if (warning != null) {
-            Text(
-                warning,
-                color = Nightlight.OnCoral,
-                style = MaterialTheme.typography.titleSmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center).padding(32.dp)
-                    .background(Nightlight.Coral, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
-            )
-        }
-
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(12.dp)
-                .background(Nightlight.Glass, RoundedCornerShape(32.dp)).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            SoundMeter(level = if (st.muted) 0f else sqrt(st.audioLevel.coerceIn(0f, 1f)))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FilledIconButton(
-                    onClick = { ViewerService.setMuted(!st.muted) },
-                    modifier = Modifier.size(64.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = if (st.muted) Nightlight.Amber else Nightlight.Card,
-                        contentColor = if (st.muted) Nightlight.OnAmber else Nightlight.Ink,
-                    ),
-                ) {
-                    Icon(
-                        painterResource(if (st.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up),
-                        contentDescription = stringResource(if (st.muted) R.string.watch_unmute else R.string.watch_mute),
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-                Spacer(Modifier.size(12.dp))
-                FilledIconButton(
-                    onClick = onSettings,
-                    modifier = Modifier.size(64.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Nightlight.Card, contentColor = Nightlight.Ink),
-                ) {
-                    Icon(Icons.Filled.Settings, stringResource(R.string.watch_settings), modifier = Modifier.size(26.dp))
-                }
-                Spacer(Modifier.weight(1f))
-                Button(
-                    onClick = onClose,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Nightlight.Coral, contentColor = Nightlight.OnCoral),
-                    modifier = Modifier.height(64.dp),
-                ) { Text(stringResource(R.string.watch_stop), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp)) }
-            }
-            if (vpn) {
-                Text(
-                    stringResource(R.string.watch_vpn),
-                    color = Nightlight.Amber,
-                    style = MaterialTheme.typography.labelLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            BatteryHint()
-            Text(
-                stringResource(if (st.muted) R.string.watch_muted else R.string.watch_lock_hint),
-                color = Nightlight.Muted,
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
+}
+
+/** Space around the landscape control pane, and between it and the picture. */
+private val PaneMargin = 12.dp
+
+/**
+ * Landscape controls: status pills at the top, sound and buttons at the bottom, in a floating
+ * pane beside the picture. On a short screen the whole pane scrolls.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WatchSidePane(
+    st: ViewerService.State,
+    vpn: Boolean,
+    onSettings: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier,
+) {
+    BoxWithConstraints(modifier.background(Nightlight.Glass, RoundedCornerShape(28.dp))) {
+        val minHeight = maxHeight
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = minHeight).padding(18.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LivePill(st)
+                    st.cameraBattery?.let { BatteryPill(level = it, charging = st.cameraCharging) }
+                    MotionPill(st)
+                    ViewerWifiPill()
+                }
+                Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SoundMeter(level = meterLevel(st), stacked = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MuteButton(st, size = 56.dp)
+                        SettingsButton(onSettings, size = 56.dp)
+                    }
+                    StopButton(onClose, Modifier.fillMaxWidth(), height = 56.dp)
+                    WatchHints(st, vpn)
+                }
+            }
+        }
+    }
+}
+
+/** Camera name, and "Live" once the picture is there. */
+@Composable
+private fun LivePill(st: ViewerService.State) {
+    val streaming = st.status == Status.STREAMING
+    val name = st.cameraName ?: stringResource(R.string.role_camera)
+    StatusPill(
+        if (streaming) stringResource(R.string.watch_live, name) else name,
+        dot = if (streaming) Nightlight.Amber else Nightlight.Muted,
+        container = Nightlight.GlassLight,
+        content = Nightlight.Ink,
+    )
+}
+
+@Composable
+private fun MotionPill(st: ViewerService.State) {
+    if (st.status != Status.STREAMING || !st.motion) return
+    StatusPill(
+        stringResource(R.string.watch_motion),
+        dot = Nightlight.Coral,
+        container = Nightlight.GlassLight,
+        content = Nightlight.Ink,
+    )
+}
+
+/** The viewer's own Wi-Fi, to compare with the name shown on the camera phone. */
+@Composable
+private fun ViewerWifiPill() {
+    WifiPill(
+        container = Nightlight.GlassLight,
+        content = Nightlight.Ink,
+        muted = Nightlight.Muted,
+        accent = Nightlight.Amber,
+    )
+}
+
+/** Not streaming yet (or any more): what is happening, the pairing code to compare, or a way back. */
+@Composable
+private fun ConnectingCard(st: ViewerService.State, onClose: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.padding(32.dp).background(Nightlight.Glass, RoundedCornerShape(28.dp)).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (st.status != Status.ERROR) CircularProgressIndicator(color = Nightlight.Amber, trackColor = Nightlight.Card)
+        Text(
+            statusText(st),
+            color = Nightlight.Ink,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        val code = st.pairCode
+        if (st.status == Status.APPROVAL && code != null) {
+            Text(
+                code,
+                color = Nightlight.Amber,
+                // Digits read left to right in every language.
+                style = MaterialTheme.typography.displayMedium.copy(textDirection = TextDirection.Ltr),
+                modifier = Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
+            )
+        }
+        if (st.status == Status.ERROR) {
+            Button(
+                onClick = onClose,
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Nightlight.Amber, contentColor = Nightlight.OnAmber),
+            ) { Text(stringResource(R.string.back), style = MaterialTheme.typography.titleMedium) }
+        }
+    }
+}
+
+/** Connected but something is wrong on the camera side: say so over the picture. */
+@Composable
+private fun CameraWarning(st: ViewerService.State, modifier: Modifier) {
+    val warning = when {
+        st.status != Status.STREAMING -> null
+        st.cameraProblem != null -> st.cameraProblem
+        st.videoStalled -> stringResource(R.string.watch_frozen)
+        else -> null
+    } ?: return
+    Text(
+        warning,
+        color = Nightlight.OnCoral,
+        style = MaterialTheme.typography.titleSmall,
+        textAlign = TextAlign.Center,
+        modifier = modifier.padding(32.dp)
+            .background(Nightlight.Coral, RoundedCornerShape(20.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
+    )
+}
+
+private fun meterLevel(st: ViewerService.State): Float =
+    if (st.muted) 0f else sqrt(st.audioLevel.coerceIn(0f, 1f))
+
+@Composable
+private fun MuteButton(st: ViewerService.State, size: Dp = 64.dp) {
+    FilledIconButton(
+        onClick = { ViewerService.setMuted(!st.muted) },
+        modifier = Modifier.size(size),
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = if (st.muted) Nightlight.Amber else Nightlight.Card,
+            contentColor = if (st.muted) Nightlight.OnAmber else Nightlight.Ink,
+        ),
+    ) {
+        Icon(
+            painterResource(if (st.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up),
+            contentDescription = stringResource(if (st.muted) R.string.watch_unmute else R.string.watch_mute),
+            modifier = Modifier.size(26.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsButton(onSettings: () -> Unit, size: Dp = 64.dp) {
+    FilledIconButton(
+        onClick = onSettings,
+        modifier = Modifier.size(size),
+        shape = CircleShape,
+        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Nightlight.Card, contentColor = Nightlight.Ink),
+    ) {
+        Icon(Icons.Filled.Settings, stringResource(R.string.watch_settings), modifier = Modifier.size(26.dp))
+    }
+}
+
+@Composable
+private fun StopButton(onClose: () -> Unit, modifier: Modifier = Modifier, height: Dp = 64.dp) {
+    Button(
+        onClick = onClose,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(containerColor = Nightlight.Coral, contentColor = Nightlight.OnCoral),
+        modifier = modifier.height(height),
+    ) { Text(stringResource(R.string.watch_stop), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp)) }
+}
+
+/** VPN warning, the battery shortcut and the lock-screen (or muted) hint under the controls. */
+@Composable
+private fun WatchHints(st: ViewerService.State, vpn: Boolean) {
+    if (vpn) {
+        Text(
+            stringResource(R.string.watch_vpn),
+            color = Nightlight.Amber,
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    BatteryHint()
+    Text(
+        stringResource(if (st.muted) R.string.watch_muted else R.string.watch_lock_hint),
+        color = Nightlight.Muted,
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** Camera phone battery: a small battery glyph filled to the level, plus the percentage. */
@@ -326,16 +454,21 @@ private fun BatteryHint() {
     )
 }
 
-/** Bar meter: bars light up in amber from the left as the sound level rises. */
+/**
+ * Bar meter: bars light up in amber from the start as the sound level rises. [stacked] puts the
+ * label above the bars, for the narrow landscape pane.
+ */
 @Composable
-private fun SoundMeter(level: Float) {
+private fun SoundMeter(level: Float, stacked: Boolean = false) {
     val lit = (level * MeterShape.size).toInt()
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val label = @Composable {
         Text(stringResource(R.string.watch_sound), color = Nightlight.Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.widthIn(min = 48.dp))
+    }
+    val bars = @Composable { modifier: Modifier ->
         Row(
-            Modifier.weight(1f).height(40.dp),
+            modifier.height(40.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (stacked) 2.dp else 3.dp),
         ) {
             MeterShape.forEachIndexed { i, h ->
                 Box(
@@ -343,6 +476,17 @@ private fun SoundMeter(level: Float) {
                         .background(if (i < lit) Nightlight.Amber else Nightlight.Line, RoundedCornerShape(3.dp))
                 )
             }
+        }
+    }
+    if (stacked) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            label()
+            bars(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            label()
+            bars(Modifier.weight(1f))
         }
     }
 }

@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -214,13 +216,14 @@ private fun RecordingsList(
             }
         },
     ) { pad ->
-      Column(Modifier.padding(pad).fillMaxSize()) {
+      val side = readableSidePadding()
+      Column(Modifier.scaffoldBody(pad).fillMaxSize()) {
         if (notice != null) {
             Text(
                 notice,
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 10.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = side).padding(bottom = 10.dp)
                     .background(c.surfaceContainerLow, MaterialTheme.shapes.large).padding(14.dp),
             )
         }
@@ -231,7 +234,7 @@ private fun RecordingsList(
         } else {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = side, end = side, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(clips, key = { it.id }) { clip ->
@@ -388,11 +391,11 @@ private fun ClipPlayer(source: PlaySource, onClose: () -> Unit) {
             }
             FilledIconButton(
                 onClick = onClose,
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
+                modifier = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = Nightlight.GlassLight, contentColor = Nightlight.Ink),
             ) { Icon(Icons.Filled.Close, stringResource(R.string.recordings_close)) }
             source.remoteClip?.let { clip ->
-                DownloadButton(clip, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp))
+                DownloadButton(clip, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp))
             }
         }
     }

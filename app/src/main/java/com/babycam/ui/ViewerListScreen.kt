@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -65,11 +67,14 @@ fun ViewerListScreen(onBack: () -> Unit, onScan: () -> Unit, onWatch: (String) -
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
+        Column(Modifier.scaffoldBody(pad).fillMaxSize()) {
             // This phone's Wi-Fi, to compare with the name shown on the camera phone.
             WifiPill(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp))
             if (cameras.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = if (isLandscape()) 8.dp else 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -90,12 +95,15 @@ fun ViewerListScreen(onBack: () -> Unit, onScan: () -> Unit, onWatch: (String) -
                     }
                 }
             } else {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
+                // One column on a phone held upright; side by side when there is room, e.g. in landscape.
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 320.dp),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             stringResource(R.string.your_cameras),
                             style = MaterialTheme.typography.labelLarge,

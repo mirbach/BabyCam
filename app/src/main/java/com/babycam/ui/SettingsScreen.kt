@@ -48,8 +48,8 @@ fun SettingsScreen(onBack: () -> Unit, onLocalRecordings: () -> Unit, onRemoteRe
         topBar = { BabyTopBar(stringResource(R.string.settings_title), onBack) },
     ) { pad ->
         Column(
-            Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+            Modifier.scaffoldBody(pad).fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = readableSidePadding()).padding(bottom = 16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(stringResource(R.string.settings_motion_intro), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
