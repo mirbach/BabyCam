@@ -34,6 +34,9 @@
     <string name="update_download_now">Jetzt herunterladen</string>
     <string name="update_downloading">Wird heruntergeladen…</string>
     <string name="update_downloading_text">BabyCam %1$s wird heruntergeladen. Tippe danach auf die Download-Benachrichtigung, um es zu installieren.</string>
+    <string name="update_up_to_date">Du hast die neueste Version (%1$s)</string>
+    <string name="update_check_failed">Konnte nicht nach Updates suchen. Prüfe die Internetverbindung.</string>
+    <string name="app_version">Version %1$s</string>
 
     <!-- Wi-Fi name -->
     <string name="wifi_connected_to">Verbunden mit WLAN %1$s</string>

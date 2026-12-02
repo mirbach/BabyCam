@@ -35,15 +35,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +68,11 @@ import com.babycam.R
 import com.babycam.pairing.PairingStore
 import com.babycam.service.CameraStreamService
 import com.babycam.service.ViewerService
+import com.babycam.update.CheckResult
+import com.babycam.update.UpdateCheck
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onCamera: () -> Unit,
@@ -75,89 +86,123 @@ fun HomeScreen(
     val c = MaterialTheme.colorScheme
     NotificationPermissionRequest()
     val landscape = isLandscape()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val pullState = rememberPullToRefreshState()
+    var checking by remember { mutableStateOf(false) }
+    val installed = remember { UpdateCheck.installedVersion(ctx).orEmpty() }
+    val upToDateText = stringResource(R.string.update_up_to_date, installed)
+    val failedText = stringResource(R.string.update_check_failed)
 
-    Scaffold(containerColor = c.background) { pad ->
-        Column(
-            Modifier.scaffoldBody(pad).fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = readableSidePadding(22.dp, maxContent = 900.dp), vertical = if (landscape) 16.dp else 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.size(44.dp).background(c.surfaceContainerHigh, RoundedCornerShape(16.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.ic_moon), null, tint = c.primary, modifier = Modifier.size(24.dp))
+    Scaffold(containerColor = c.background, snackbarHost = { SnackbarHost(snackbar) }) { pad ->
+        // Pull down to ask GitHub for a newer release right now.
+        PullToRefreshBox(
+            isRefreshing = checking,
+            onRefresh = {
+                checking = true
+                scope.launch {
+                    val result = try { UpdateCheck.refresh(ctx, force = true) } finally { checking = false }
+                    when (result) {
+                        CheckResult.UP_TO_DATE -> snackbar.showSnackbar(upToDateText)
+                        CheckResult.FAILED -> snackbar.showSnackbar(failedText)
+                        CheckResult.UPDATE_AVAILABLE -> Unit // The update card appears at the top.
+                    }
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+            },
+            state = pullState,
+            modifier = Modifier.scaffoldBody(pad).fillMaxSize(),
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = checking,
+                    color = c.primary,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            },
+        ) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = readableSidePadding(22.dp, maxContent = 900.dp), vertical = if (landscape) 16.dp else 24.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        Modifier.size(44.dp).background(c.surfaceContainerHigh, RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_moon), null, tint = c.primary, modifier = Modifier.size(24.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            stringResource(R.string.home_this_phone, PairingStore.deviceName),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant,
+                        )
+                    }
+                    Surface(
+                        onClick = onSettings,
+                        shape = CircleShape,
+                        color = c.surfaceContainerHigh,
+                        contentColor = c.primary,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Settings, stringResource(R.string.settings_title), Modifier.size(20.dp))
+                        }
+                    }
+                    LanguageButton()
+                }
+                RePairNotice()
+                UpdateBanner()
+                Text(
+                    stringResource(R.string.home_question),
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                val cameraCard = @Composable { modifier: Modifier ->
+                    RoleCard(
+                        icon = R.drawable.ic_videocam,
+                        title = stringResource(R.string.role_camera),
+                        description = stringResource(R.string.role_camera_desc),
+                        badge = if (cam.running) stringResource(R.string.badge_running) else null,
+                        highlighted = true,
+                        onClick = onCamera,
+                        modifier = modifier,
+                    )
+                }
+                val viewerCard = @Composable { modifier: Modifier ->
+                    RoleCard(
+                        icon = R.drawable.ic_smartphone,
+                        title = stringResource(R.string.role_viewer),
+                        description = stringResource(R.string.role_viewer_desc),
+                        badge = if (viewer.active) stringResource(R.string.badge_watching) else null,
+                        highlighted = false,
+                        onClick = if (viewer.active) onOpenWatch else onViewer,
+                        modifier = modifier,
+                    )
+                }
+                if (landscape) {
+                    // Side by side, the same height, so both roles fit on screen without scrolling.
+                    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        cameraCard(Modifier.weight(1f).fillMaxHeight())
+                        viewerCard(Modifier.weight(1f).fillMaxHeight())
+                    }
+                } else {
+                    cameraCard(Modifier.fillMaxWidth())
+                    viewerCard(Modifier.fillMaxWidth())
+                }
+                LibraryTile(onOpen = onLibrary)
+                Spacer(Modifier.size(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(painterResource(R.drawable.ic_lock), null, tint = c.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     Text(
-                        stringResource(R.string.home_this_phone, PairingStore.deviceName),
+                        stringResource(R.string.home_privacy),
                         style = MaterialTheme.typography.bodySmall,
                         color = c.onSurfaceVariant,
                     )
                 }
-                Surface(
-                    onClick = onSettings,
-                    shape = CircleShape,
-                    color = c.surfaceContainerHigh,
-                    contentColor = c.primary,
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Settings, stringResource(R.string.settings_title), Modifier.size(20.dp))
-                    }
-                }
-                LanguageButton()
-            }
-            RePairNotice()
-            UpdateBanner()
-            Text(
-                stringResource(R.string.home_question),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            val cameraCard = @Composable { modifier: Modifier ->
-                RoleCard(
-                    icon = R.drawable.ic_videocam,
-                    title = stringResource(R.string.role_camera),
-                    description = stringResource(R.string.role_camera_desc),
-                    badge = if (cam.running) stringResource(R.string.badge_running) else null,
-                    highlighted = true,
-                    onClick = onCamera,
-                    modifier = modifier,
-                )
-            }
-            val viewerCard = @Composable { modifier: Modifier ->
-                RoleCard(
-                    icon = R.drawable.ic_smartphone,
-                    title = stringResource(R.string.role_viewer),
-                    description = stringResource(R.string.role_viewer_desc),
-                    badge = if (viewer.active) stringResource(R.string.badge_watching) else null,
-                    highlighted = false,
-                    onClick = if (viewer.active) onOpenWatch else onViewer,
-                    modifier = modifier,
-                )
-            }
-            if (landscape) {
-                // Side by side, the same height, so both roles fit on screen without scrolling.
-                Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    cameraCard(Modifier.weight(1f).fillMaxHeight())
-                    viewerCard(Modifier.weight(1f).fillMaxHeight())
-                }
-            } else {
-                cameraCard(Modifier.fillMaxWidth())
-                viewerCard(Modifier.fillMaxWidth())
-            }
-            LibraryTile(onOpen = onLibrary)
-            Spacer(Modifier.size(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(painterResource(R.drawable.ic_lock), null, tint = c.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                Text(
-                    stringResource(R.string.home_privacy),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.onSurfaceVariant,
-                )
             }
         }
     }

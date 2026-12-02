@@ -40,6 +40,9 @@
     <string name="update_download_now">Download now</string>
     <string name="update_downloading">Downloading…</string>
     <string name="update_downloading_text">BabyCam %1$s is downloading. When it is done, tap the download notification to install it.</string>
+    <string name="update_up_to_date">You have the latest version (%1$s)</string>
+    <string name="update_check_failed">Could not check for updates. Check the internet connection.</string>
+    <string name="app_version">Version %1$s</string>
 
     <!-- Wi-Fi name -->
     <string name="wifi_connected_to">Connected to Wi-Fi %1$s</string>

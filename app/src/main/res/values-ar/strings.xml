@@ -34,6 +34,9 @@
     <string name="update_download_now">تنزيل الآن</string>
     <string name="update_downloading">جارٍ التنزيل…</string>
     <string name="update_downloading_text">يتم تنزيل BabyCam %1$s. عند الانتهاء، اضغط على إشعار التنزيل لتثبيته.</string>
+    <string name="update_up_to_date">لديك أحدث إصدار (%1$s)</string>
+    <string name="update_check_failed">تعذّر البحث عن تحديثات. تحقق من الاتصال بالإنترنت.</string>
+    <string name="app_version">الإصدار %1$s</string>
 
     <!-- Wi-Fi name -->
     <string name="wifi_connected_to">متصل بشبكة Wi-Fi ‏%1$s</string>

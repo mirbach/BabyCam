@@ -20,8 +20,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,7 @@ import com.babycam.motion.ClipStore
 import com.babycam.motion.MotionConfig
 import com.babycam.motion.MotionPrefs
 import com.babycam.service.ViewerService
+import com.babycam.update.UpdateCheck
 
 /**
  * Movement detection and recordings. The settings belong to the camera phone: they are changed here for this phone,
@@ -80,6 +83,10 @@ fun SettingsScreen(onBack: () -> Unit, onLocalRecordings: () -> Unit, onRemoteRe
             }
 
             Hint(stringResource(R.string.settings_privacy))
+
+            val ctx = LocalContext.current
+            val version = remember { UpdateCheck.installedVersion(ctx) }
+            if (version != null) Hint(stringResource(R.string.app_version, version))
         }
     }
 }

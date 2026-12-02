@@ -8,11 +8,13 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** A newer BabyCam release than the one installed. */
@@ -24,16 +26,22 @@ data class AvailableUpdate(
     val apkUrl: String?,
 )
 
+/** What a check found out. */
+enum class CheckResult { UPDATE_AVAILABLE, UP_TO_DATE, FAILED }
+
 /**
- * Asks GitHub at most once a day whether a newer BabyCam release exists.
+ * Asks GitHub whether a newer BabyCam release exists: once each time the app starts, if the last answer is at
+ * least an hour old, and whenever the user asks (pull to refresh on the start screen).
  *
  * Privacy: a single anonymous HTTPS request to api.github.com, with no account, device or usage data.
- * Any failure (offline, GitHub down, rate limit) is silent. The last answer is kept, so the notice
- * still shows between checks, and "Not now" hides it until the next version comes out.
+ * Automatic checks fail silently (offline, GitHub down, rate limit) and are tried again at the next start.
+ * The last answer is kept, so the notice still shows between checks, and "Not now" hides it until the next
+ * version comes out or the user checks by hand.
  */
 object UpdateCheck {
     private const val LATEST_URL = "https://api.github.com/repos/mirbach/BabyCam/releases/latest"
-    private const val INTERVAL_MS = 24L * 60 * 60 * 1000
+    /** Automatic checks stay at least this far apart, well within GitHub's 60 anonymous requests an hour. */
+    private const val MIN_INTERVAL_MS = 60L * 60 * 1000
     private const val MAX_BODY = 512 * 1024
 
     private const val PREFS = "update_check"
@@ -46,37 +54,58 @@ object UpdateCheck {
     private val _available = MutableStateFlow<AvailableUpdate?>(null)
     val available: StateFlow<AvailableUpdate?> = _available.asStateFlow()
 
-    private val checking = AtomicBoolean(false)
+    private val lock = Mutex()
 
-    /** Shows the last known answer at once, then asks GitHub again if the last check is a day old. */
-    suspend fun refresh(ctx: Context) {
+    /** Whether this process already made its automatic check (or decided it was not due). */
+    @Volatile private var autoChecked = false
+
+    /**
+     * Shows the last known answer at once, then asks GitHub. Without [force] this happens only once per app start
+     * and only if the last answer is at least an hour old. With [force] GitHub is asked now and a dismissed notice
+     * comes back, since the user asked for it.
+     */
+    suspend fun refresh(ctx: Context, force: Boolean = false): CheckResult {
         val app = ctx.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val installed = installedVersion(app) ?: return
+        val installed = installedVersion(app) ?: return CheckResult.FAILED
+        if (force) prefs.edit().remove(KEY_DISMISSED).apply()
         publish(app, installed)
 
-        val since = System.currentTimeMillis() - prefs.getLong(KEY_CHECKED_AT, 0)
-        // A negative gap means the clock was turned back; check again rather than wait for it to catch up.
-        if (since in 0 until INTERVAL_MS) return
-        if (!checking.compareAndSet(false, true)) return
-        try {
-            val body = withContext(Dispatchers.IO) { fetchLatest() }
-            val release = body?.let { ReleaseParser.parse(it) }
-            prefs.edit().apply {
-                putLong(KEY_CHECKED_AT, System.currentTimeMillis())
-                if (release != null) {
-                    putString(KEY_TAG, release.tag)
-                    putString(KEY_PAGE, release.pageUrl)
-                    putString(KEY_APK, release.apkUrl)
-                }
-            }.apply()
-            publish(app, installed)
-        } catch (_: Exception) {
-            // Offline or unreachable: stay quiet and try again next time the app opens.
-        } finally {
-            checking.set(false)
+        if (!force) {
+            if (autoChecked) return current()
+            autoChecked = true
+            val since = System.currentTimeMillis() - prefs.getLong(KEY_CHECKED_AT, 0)
+            // A negative gap means the clock was turned back; check again rather than wait for it to catch up.
+            if (since in 0 until MIN_INTERVAL_MS) return current()
+            // Another check is already running; it will publish its answer.
+            if (lock.isLocked) return current()
+        }
+        return lock.withLock {
+            try {
+                // Null: GitHub answered, but not with 200 (rate limit, outage). Not marked as checked, so the next start tries again.
+                val body = withContext(Dispatchers.IO) { fetchLatest() } ?: return@withLock CheckResult.FAILED
+                val release = ReleaseParser.parse(body)
+                prefs.edit().apply {
+                    putLong(KEY_CHECKED_AT, System.currentTimeMillis())
+                    if (release != null) {
+                        putString(KEY_TAG, release.tag)
+                        putString(KEY_PAGE, release.pageUrl)
+                        putString(KEY_APK, release.apkUrl)
+                    }
+                }.apply()
+                publish(app, installed)
+                current()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Offline or unreachable: automatic checks stay quiet and try again next time the app starts.
+                CheckResult.FAILED
+            }
         }
     }
+
+    private fun current(): CheckResult =
+        if (_available.value != null) CheckResult.UPDATE_AVAILABLE else CheckResult.UP_TO_DATE
 
     /** Hides the notice for this version; it comes back when a newer one is released. */
     fun dismiss(ctx: Context, update: AvailableUpdate) {
@@ -129,7 +158,9 @@ object UpdateCheck {
         return out.toString(Charsets.UTF_8.name())
     }
 
-    private fun installedVersion(app: Context): String? = runCatching {
+    /** The installed versionName, e.g. "1.2.0". */
+    fun installedVersion(ctx: Context): String? = runCatching {
+        val app = ctx.applicationContext
         val pm = app.packageManager
         val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0))
