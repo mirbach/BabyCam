@@ -37,6 +37,9 @@
     <string name="update_download">Download</string>
     <string name="update_whats_new">What\'s new</string>
     <string name="update_later">Not now</string>
+    <string name="update_download_now">Download now</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_downloading_text">BabyCam %1$s is downloading. When it is done, tap the download notification to install it.</string>
 
     <!-- Wi-Fi name -->
     <string name="wifi_connected_to">Connected to Wi-Fi %1$s</string>

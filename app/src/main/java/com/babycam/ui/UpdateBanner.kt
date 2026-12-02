@@ -27,6 +27,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.babycam.R
+import com.babycam.update.ApkDownload
 import com.babycam.update.UpdateCheck
 
 /** Card on the home screen when GitHub has a newer BabyCam release. Shows nothing otherwise. */
@@ -45,6 +49,7 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
     val update by UpdateCheck.available.collectAsStateWithLifecycle()
     val u = update ?: return
     val c = MaterialTheme.colorScheme
+    var downloading by remember(u.version) { mutableStateOf(false) }
 
     Card(
         shape = MaterialTheme.shapes.large,
@@ -73,14 +78,28 @@ fun UpdateBanner(modifier: Modifier = Modifier) {
                 }
             }
             Text(
-                stringResource(R.string.update_text, u.installed),
+                if (downloading) stringResource(R.string.update_downloading_text, u.version)
+                else stringResource(R.string.update_text, u.installed),
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.onSurfaceVariant,
                 modifier = Modifier.padding(end = 12.dp),
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { openLink(ctx, u.apkUrl ?: u.pageUrl) }, shape = MaterialTheme.shapes.small) {
-                    Text(stringResource(R.string.update_download))
+                Button(
+                    onClick = {
+                        if (u.apkUrl != null && ApkDownload.start(ctx, u)) downloading = true
+                        else openLink(ctx, u.apkUrl ?: u.pageUrl)
+                    },
+                    enabled = !downloading,
+                    shape = MaterialTheme.shapes.small,
+                ) {
+                    Text(stringResource(
+                        when {
+                            downloading -> R.string.update_downloading
+                            u.apkUrl != null -> R.string.update_download_now
+                            else -> R.string.update_download
+                        }
+                    ))
                 }
                 TextButton(onClick = { openLink(ctx, u.pageUrl) }) {
                     Text(stringResource(R.string.update_whats_new))
