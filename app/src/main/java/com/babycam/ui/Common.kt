@@ -126,6 +126,7 @@ fun RtcVideo(
     attach: (VideoSink) -> Unit,
     detach: (VideoSink) -> Unit,
     keepScreenOn: Boolean = false,
+    onFrameSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     // A TextureView, so the picture slides and fades with the screen during transitions.
@@ -139,6 +140,7 @@ fun RtcVideo(
         attach(renderer)
         onDispose { runCatching { detach(renderer) } }
     }
+    renderer.onFrameSize = onFrameSize
     AndroidView(factory = { renderer }, modifier = modifier, onRelease = { it.release() })
 }
 

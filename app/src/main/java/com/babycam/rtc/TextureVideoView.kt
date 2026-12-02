@@ -27,6 +27,9 @@ class TextureVideoView(context: Context) : TextureView(context), VideoSink, Text
     private var frameHeight = 0
     private var released = false
 
+    /** Called on the main thread with the frame size (after rotation) whenever it changes. */
+    var onFrameSize: ((width: Int, height: Int) -> Unit)? = null
+
     init {
         isOpaque = false
         surfaceTextureListener = this
@@ -44,6 +47,7 @@ class TextureVideoView(context: Context) : TextureView(context), VideoSink, Text
                 frameWidth = w
                 frameHeight = h
                 updateTransform()
+                onFrameSize?.invoke(w, h)
             }
         }
         renderer.onFrame(frame)
