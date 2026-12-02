@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,11 +24,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.babycam.AppIcon
 import com.babycam.AppIcons
@@ -71,9 +74,7 @@ private fun IconChoice(icon: AppIcon, selected: Boolean, modifier: Modifier, onC
                 .clip(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            // A launcher shows the middle two thirds of the 108dp adaptive icon, so draw it 1.5x and let the circle crop it.
-            Image(painterResource(R.drawable.ic_launcher_bg), null, Modifier.requiredSize(81.dp))
-            Image(painterResource(icon.foreground), null, Modifier.requiredSize(81.dp))
+            AppIconLayers(icon, 81.dp)
         }
         Text(
             stringResource(icon.label),
@@ -82,4 +83,22 @@ private fun IconChoice(icon: AppIcon, selected: Boolean, modifier: Modifier, onC
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/** [icon] as the launcher shows it: its background and foreground layers, cropped by [shape]. */
+@Composable
+fun AppIconTile(icon: AppIcon, modifier: Modifier, shape: Shape) {
+    BoxWithConstraints(modifier.clip(shape), contentAlignment = Alignment.Center) {
+        AppIconLayers(icon, minOf(maxWidth, maxHeight) * 1.5f)
+    }
+}
+
+/**
+ * Both layers of the adaptive icon at [size]. A launcher shows the middle two thirds of the 108dp adaptive icon,
+ * so callers draw it 1.5x the visible size and let their clip crop it.
+ */
+@Composable
+private fun AppIconLayers(icon: AppIcon, size: Dp) {
+    Image(painterResource(R.drawable.ic_launcher_bg), null, Modifier.requiredSize(size))
+    Image(painterResource(icon.foreground), null, Modifier.requiredSize(size))
 }

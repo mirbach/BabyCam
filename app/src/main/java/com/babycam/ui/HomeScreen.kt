@@ -62,7 +62,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.babycam.AppIcons
 import com.babycam.AppLanguage
 import com.babycam.R
 import com.babycam.pairing.PairingStore
@@ -87,6 +90,9 @@ fun HomeScreen(
     NotificationPermissionRequest()
     val landscape = isLandscape()
     val ctx = LocalContext.current
+    // Read again whenever Home comes back into view, e.g. after picking another icon in Settings.
+    var appIcon by remember { mutableStateOf(AppIcons.current(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { appIcon = AppIcons.current(ctx) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val pullState = rememberPullToRefreshState()
@@ -127,12 +133,8 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        Modifier.size(44.dp).background(c.surfaceContainerHigh, RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_moon), null, tint = c.primary, modifier = Modifier.size(24.dp))
-                    }
+                    // The launcher icon chosen in Settings > App icon, drawn the way the launcher shows it.
+                    AppIconTile(appIcon, Modifier.size(44.dp), RoundedCornerShape(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                         Text(
