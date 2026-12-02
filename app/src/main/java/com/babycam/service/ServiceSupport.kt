@@ -14,6 +14,7 @@ import android.os.PowerManager
 import com.babycam.L10n
 import com.babycam.MainActivity
 import com.babycam.R
+import com.babycam.update.UpdateInstaller
 
 object Notifications {
     const val CHANNEL = "babycam_stream"
@@ -36,6 +37,8 @@ object Notifications {
      * sound and no vibration. A channel of its own, so movement can be turned off without losing the monitor alerts.
      */
     const val CHANNEL_MOTION = "babycam_motion_silent"
+    /** "A BabyCam update is ready to install". Silent, like every BabyCam notification. */
+    const val CHANNEL_UPDATES = "babycam_updates"
 
     fun ensureChannel(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -67,6 +70,12 @@ object Notifications {
                 setSound(null, null)
                 enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_UPDATES, L10n.str(R.string.update_notif_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(null, null)
+                enableVibration(false)
             }
         )
         OLD_ALERT_CHANNELS.forEach { runCatching { nm.deleteNotificationChannel(it) } }
@@ -106,6 +115,25 @@ object Notifications {
             .setContentIntent(openApp(ctx))
             .setOnlyAlertOnce(true)
             .setShowWhen(true)
+            .setAutoCancel(true)
+            .build()
+        update(ctx, id, n)
+    }
+
+    /** "BabyCam x.y.z is ready. Tap to install." Opens BabyCam, which then starts the installer. */
+    fun updateReady(ctx: Context, id: Int, text: String) {
+        val open = PendingIntent.getActivity(
+            ctx, id,
+            Intent(ctx, MainActivity::class.java)
+                .putExtra(UpdateInstaller.EXTRA_INSTALL, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = Notification.Builder(ctx, CHANNEL_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_babycam)
+            .setContentTitle(text)
+            .setCategory(Notification.CATEGORY_RECOMMENDATION)
+            .setContentIntent(open)
             .setAutoCancel(true)
             .build()
         update(ctx, id, n)

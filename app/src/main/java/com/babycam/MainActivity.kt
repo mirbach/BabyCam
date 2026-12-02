@@ -1,5 +1,6 @@
 package com.babycam
 
+import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
 import android.os.SystemClock
@@ -36,7 +37,9 @@ import com.babycam.ui.RemoteRecordingsScreen
 import com.babycam.ui.SettingsScreen
 import com.babycam.ui.ScanScreen
 import com.babycam.ui.ViewerListScreen
+import com.babycam.ui.UpdateInstallHost
 import com.babycam.ui.WatchScreen
+import com.babycam.update.UpdateInstaller
 
 /** AppCompat, so the in-app language (and right-to-left layout for Arabic) also works on Android 12. */
 class MainActivity : AppCompatActivity() {
@@ -50,8 +53,24 @@ class MainActivity : AppCompatActivity() {
         // The viewer was watching but its process was killed and not brought back: warn loudly.
         runCatching { ViewerService.warnIfKilled(this) }
         setContent {
-            BabyCamTheme { BabyCamNav() }
+            BabyCamTheme {
+                BabyCamNav()
+                UpdateInstallHost()
+            }
         }
+        // Opened from the "update ready, tap to install" notification.
+        if (savedInstanceState == null) installIfAsked(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        installIfAsked(intent)
+    }
+
+    private fun installIfAsked(intent: Intent?) {
+        if (intent?.getBooleanExtra(UpdateInstaller.EXTRA_INSTALL, false) != true) return
+        intent.removeExtra(UpdateInstaller.EXTRA_INSTALL)
+        UpdateInstaller.install(this)
     }
 
     /**

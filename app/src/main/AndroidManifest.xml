@@ -20,6 +20,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Installs a downloaded BabyCam update (the user confirms in Android's own dialog). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".BabyCamApp"
@@ -122,6 +124,21 @@
             android:name=".service.ViewerService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- The download manager's "download finished" broadcast; it must be exported for the system to deliver it.
+             UpdateInstaller only acts on the id of its own update download. -->
+        <receiver
+            android:name=".update.DownloadCompleteReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- PackageInstaller's result for an update install, reached only through BabyCam's own PendingIntent. -->
+        <receiver
+            android:name=".update.InstallStatusReceiver"
+            android:exported="false" />
 
         <!-- Lets AppCompat remember the in-app language on Android 12 (Android 13+ stores it itself). -->
         <service

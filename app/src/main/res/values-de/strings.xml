@@ -33,9 +33,18 @@
     <string name="update_later">Nicht jetzt</string>
     <string name="update_download_now">Jetzt herunterladen</string>
     <string name="update_downloading">Wird heruntergeladen…</string>
-    <string name="update_downloading_text">BabyCam %1$s wird heruntergeladen. Tippe danach auf die Download-Benachrichtigung, um es zu installieren.</string>
+    <string name="update_downloading_text">BabyCam %1$s wird heruntergeladen. Danach startet BabyCam die Installation.</string>
     <string name="update_up_to_date">Du hast die neueste Version (%1$s)</string>
     <string name="update_check_failed">Konnte nicht nach Updates suchen. Prüfe die Internetverbindung.</string>
+    <string name="update_install">Installieren</string>
+    <string name="update_ready_text">BabyCam %1$s ist heruntergeladen und bereit zur Installation.</string>
+    <string name="update_allow_title">BabyCam erlauben, Updates zu installieren</string>
+    <string name="update_allow_text">Android fragt einmal, ob BabyCam Apps installieren darf. Schalte „Aus dieser Quelle zulassen“ ein und komm dann zurück, um das Update abzuschließen.</string>
+    <string name="update_allow_open">Einstellungen öffnen</string>
+    <string name="update_notif_channel">App-Updates</string>
+    <string name="update_notif_ready">BabyCam %1$s ist bereit. Zum Installieren tippen.</string>
+    <string name="update_install_failed">Das Update konnte nicht installiert werden.</string>
+    <string name="update_download_failed">Der Download ist fehlgeschlagen. Versuche es erneut.</string>
     <string name="app_version">Version %1$s</string>
 
     <!-- Wi-Fi name -->

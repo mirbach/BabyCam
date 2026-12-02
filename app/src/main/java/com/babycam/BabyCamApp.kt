@@ -16,6 +16,7 @@ import com.babycam.motion.MotionPrefs
 import com.babycam.pairing.PairingStore
 import com.babycam.service.Notifications
 import com.babycam.service.VpnWatcher
+import com.babycam.update.UpdateInstaller
 
 class BabyCamApp : Application() {
     override fun onCreate() {
@@ -26,6 +27,8 @@ class BabyCamApp : Application() {
         ClipStore.init(this)
         shareRecordingsWhileOpen()
         Notifications.ensureChannel(this)
+        // A downloaded update from before: show it as ready, or remove it once it is installed.
+        UpdateInstaller.restore(this)
         VpnWatcher.start(this)
     }
 
