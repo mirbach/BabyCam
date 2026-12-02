@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -62,15 +61,20 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -95,16 +99,26 @@ import com.babycam.R
 import com.babycam.service.ViewerService
 import com.babycam.service.ViewerService.Status
 import com.babycam.service.VpnWatcher
+import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 
 /** At or below this level (and not charging) the camera battery turns coral. */
 private const val LOW_BATTERY = 20
 
-/** Relative heights of the sound meter bars, low at the edges like a soft waveform. */
-private val MeterShape = listOf(
-    8, 14, 10, 22, 30, 18, 12, 26, 36, 24, 14, 10, 18, 28, 34, 20, 12, 8, 16, 24, 14, 10, 8, 12, 18, 10, 8, 6,
-)
+/** The sound trail keeps this many samples, taken every [TRAIL_TICK_MS]: about eight seconds. */
+private const val TRAIL_SAMPLES = 240
+private const val TRAIL_TICK_MS = 33L
+
+/** The small trail shown while the landscape controls are hidden covers the last three seconds. */
+private const val MINI_TRAIL_SAMPLES = 90
+
+/** From this (shaped) level up, sound counts as loud and is drawn in coral. */
+private const val LOUD = 0.7f
+
+/** Strongest the screen-edge glow gets, so it stays soft in a dark room. */
+private const val EDGE_GLOW_MAX = 0.55f
 
 /**
  * Full-screen live view. Always drawn in the Nightlight palette, since it sits over
@@ -118,6 +132,14 @@ fun WatchScreen(onSettings: () -> Unit, onClose: () -> Unit) {
     SecureWindow()
     val streaming = st.status == Status.STREAMING
     val zoom = remember { VideoZoom() }
+    val sound = remember { SoundHistory() }
+    val soundTarget by rememberUpdatedState(meterLevel(st))
+    LaunchedEffect(sound) {
+        while (true) {
+            sound.push(soundTarget)
+            delay(TRAIL_TICK_MS)
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Nightlight.Video)) {
         // On its side the picture goes full screen, system bars hidden. The controls float over it at
@@ -174,6 +196,8 @@ fun WatchScreen(onSettings: () -> Unit, onClose: () -> Unit) {
             if (!streaming) ConnectingCard(st, onClose, Modifier.align(Alignment.Center))
             CameraWarning(st, Modifier.align(Alignment.Center))
         }
+        // Sound shows as a soft glow around the screen edge, so it is seen even with the controls away.
+        SoundEdgeGlow(sound, Modifier.fillMaxSize())
 
         if (landscape) {
             AnimatedVisibility(
@@ -183,7 +207,7 @@ fun WatchScreen(onSettings: () -> Unit, onClose: () -> Unit) {
                 modifier = Modifier.align(Alignment.CenterEnd),
             ) {
                 WatchSidePane(
-                    st, vpn, onSettings, onClose,
+                    st, sound, vpn, onSettings, onClose,
                     Modifier.fillMaxHeight()
                         .windowInsetsPadding(WindowInsets.safeDrawing).padding(PaneMargin).width(pane)
                         // Any touch on the pane keeps it up a little longer.
@@ -213,6 +237,12 @@ fun WatchScreen(onSettings: () -> Unit, onClose: () -> Unit) {
                         )
                     }
                 }
+                Box(
+                    Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)
+                        .background(Nightlight.GlassLight, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    SoundTrail(sound, st.muted, Modifier.size(width = 120.dp, height = 24.dp), samples = MINI_TRAIL_SAMPLES)
+                }
             }
         } else {
             Column(
@@ -233,7 +263,7 @@ fun WatchScreen(onSettings: () -> Unit, onClose: () -> Unit) {
                     .background(Nightlight.Glass, RoundedCornerShape(32.dp)).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                SoundMeter(level = meterLevel(st))
+                SoundTrail(sound, st.muted, Modifier.fillMaxWidth().height(40.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MuteButton(st)
                     Spacer(Modifier.size(12.dp))
@@ -341,6 +371,7 @@ private val PaneMargin = 12.dp
 @Composable
 private fun WatchSidePane(
     st: ViewerService.State,
+    sound: SoundHistory,
     vpn: Boolean,
     onSettings: () -> Unit,
     onClose: () -> Unit,
@@ -363,7 +394,7 @@ private fun WatchSidePane(
                     ViewerWifiPill()
                 }
                 Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    SoundMeter(level = meterLevel(st), stacked = true)
+                    SoundTrail(sound, st.muted, Modifier.fillMaxWidth().height(40.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         MuteButton(st, size = 56.dp)
                         SettingsButton(onSettings, size = 56.dp)
@@ -621,39 +652,89 @@ private fun BatteryHint() {
 }
 
 /**
- * Bar meter: bars light up in amber from the start as the sound level rises. [stacked] puts the
- * label above the bars, for the narrow landscape pane.
+ * The last few seconds of sound, sampled at a steady rate so the trail scrolls evenly. The level
+ * rises quickly and falls back slowly, so short sounds stay readable.
+ */
+private class SoundHistory(val size: Int = TRAIL_SAMPLES) {
+    private val samples = FloatArray(size)
+    private var head = 0
+
+    /** Current smoothed level, 0..1. */
+    var level by mutableFloatStateOf(0f)
+        private set
+
+    /** Counts samples; reading it in a draw block redraws on every new sample. */
+    var tick by mutableLongStateOf(0L)
+        private set
+
+    fun push(target: Float) {
+        level += (target - level) * if (target > level) 0.5f else 0.14f
+        samples[head] = level
+        head = (head + 1) % size
+        tick++
+    }
+
+    /** Sample [i] of the last [n] (oldest first). */
+    fun at(n: Int, i: Int): Float = samples[(head - n + i + 2 * size) % size]
+}
+
+/**
+ * Sound trail: a mirrored waveform of the recent sound, oldest faint at the start, newest at the
+ * end with a dot. Loud moments are coral and stay visible until they scroll away.
  */
 @Composable
-private fun SoundMeter(level: Float, stacked: Boolean = false) {
-    val lit = (level * MeterShape.size).toInt()
-    val label = @Composable {
-        Text(stringResource(R.string.watch_sound), color = Nightlight.Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.widthIn(min = 48.dp))
-    }
-    val bars = @Composable { modifier: Modifier ->
-        Row(
-            modifier.height(40.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (stacked) 2.dp else 3.dp),
-        ) {
-            MeterShape.forEachIndexed { i, h ->
-                Box(
-                    Modifier.weight(1f).height(h.dp)
-                        .background(if (i < lit) Nightlight.Amber else Nightlight.Line, RoundedCornerShape(3.dp))
-                )
+private fun SoundTrail(sound: SoundHistory, muted: Boolean, modifier: Modifier, samples: Int = TRAIL_SAMPLES) {
+    val description = stringResource(R.string.watch_sound)
+    Canvas(modifier.semantics { contentDescription = description }.graphicsLayer { alpha = if (muted) 0.45f else 1f }) {
+        sound.tick // redraw on every new sample
+        val n = samples.coerceAtMost(sound.size)
+        val mid = size.height / 2
+        val step = size.width / (n - 1)
+        val minAmp = 1.2.dp.toPx()
+        val maxAmp = size.height / 2 - 3.dp.toPx()
+        fun amp(i: Int) = max(minAmp, sound.at(n, i) * maxAmp)
+        val shape = Path().apply {
+            moveTo(0f, mid - amp(0))
+            for (i in 1 until n) lineTo(i * step, mid - amp(i))
+            for (i in n - 1 downTo 0) lineTo(i * step, mid + amp(i))
+            close()
+        }
+        drawPath(shape, Brush.horizontalGradient(listOf(Nightlight.Amber.copy(alpha = 0.08f), Nightlight.Amber)))
+        clipPath(shape) {
+            for (i in 0 until n) {
+                if (sound.at(n, i) > LOUD) {
+                    drawRect(
+                        Nightlight.Coral.copy(alpha = 0.15f + 0.85f * i / n),
+                        topLeft = Offset(i * step - step / 2, 0f),
+                        size = Size(step + 1f, size.height),
+                    )
+                }
             }
         }
+        val dot = if (sound.at(n, n - 1) > LOUD) Nightlight.Coral else Nightlight.Amber
+        val center = Offset(size.width - 4.dp.toPx(), mid)
+        drawCircle(dot.copy(alpha = 0.3f), radius = 7.dp.toPx(), center = center)
+        drawCircle(dot, radius = 3.5.dp.toPx(), center = center)
     }
-    if (stacked) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            label()
-            bars(Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            label()
-            bars(Modifier.weight(1f))
-        }
+}
+
+/** A soft glow from all four screen edges that follows the sound level, amber turning coral when loud. */
+@Composable
+private fun SoundEdgeGlow(sound: SoundHistory, modifier: Modifier) {
+    Canvas(modifier) {
+        val level = sound.level
+        val alpha = level.pow(1.3f) * EDGE_GLOW_MAX
+        if (alpha < 0.01f) return@Canvas
+        val color = lerp(Nightlight.Amber, Nightlight.Coral, ((level - 0.6f) / 0.2f).coerceIn(0f, 1f))
+        val on = color.copy(alpha = alpha)
+        val off = color.copy(alpha = 0f)
+        val t = 56.dp.toPx().coerceAtMost(size.minDimension / 3)
+        val w = size.width
+        val h = size.height
+        drawRect(Brush.verticalGradient(listOf(on, off), startY = 0f, endY = t), size = Size(w, t))
+        drawRect(Brush.verticalGradient(listOf(off, on), startY = h - t, endY = h), topLeft = Offset(0f, h - t), size = Size(w, t))
+        drawRect(Brush.horizontalGradient(listOf(on, off), startX = 0f, endX = t), size = Size(t, h))
+        drawRect(Brush.horizontalGradient(listOf(off, on), startX = w - t, endX = w), topLeft = Offset(w - t, 0f), size = Size(t, h))
     }
 }
 
