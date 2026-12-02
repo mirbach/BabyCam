@@ -227,6 +227,14 @@
     <string name="settings_this_phone_title">This phone as camera</string>
     <string name="settings_this_phone_hint">Used while this phone is the camera. Paired viewers can change these settings too.</string>
     <string name="settings_local_recordings">Recordings on this phone (%1$d)</string>
+    <string name="settings_app_icon_title">App icon</string>
+    <string name="settings_app_icon_hint">Pick the icon BabyCam has on your home screen and start screen. Your launcher can take a few seconds to show the new one.</string>
+    <string name="app_icon_teddy">Teddy</string>
+    <string name="app_icon_moon">Moon</string>
+    <string name="app_icon_eye">Sleepy eye</string>
+    <string name="app_icon_baby">Little one</string>
+    <string name="app_icon_cloud">Dream cloud</string>
+    <string name="app_icon_heart">Heartbeat</string>
     <string name="settings_privacy">Clips stay on the camera phone, in storage only BabyCam can read. Paired viewers fetch them over your Wi-Fi, encrypted. Clips are deleted after 7 days, and the oldest ones once all clips together take up 2 GB.</string>
     <string name="motion_detect">Detect movement</string>
     <string name="motion_detect_desc">Silent notification on paired viewers when the baby moves</string>

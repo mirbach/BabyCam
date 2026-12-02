@@ -2,6 +2,9 @@ package com.babycam
 
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -39,6 +42,7 @@ import com.babycam.ui.WatchScreen
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) holdStartScreen()
         enableEdgeToEdge()
         volumeControlStream = AudioManager.STREAM_MUSIC
         // Re-labels the notification channels after a language change.
@@ -48,6 +52,31 @@ class MainActivity : AppCompatActivity() {
         setContent {
             BabyCamTheme { BabyCamNav() }
         }
+    }
+
+    /**
+     * Android shows the start screen (the app icon on plum) until the first frame. On a fast phone that is only a
+     * flash, so keep it up for [START_SCREEN_MS] after launch, then fade it out.
+     */
+    private fun holdStartScreen() {
+        val until = SystemClock.uptimeMillis() + START_SCREEN_MS
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (SystemClock.uptimeMillis() < until) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
+        splashScreen.setOnExitAnimationListener { view ->
+            view.iconView?.animate()?.scaleX(1.12f)?.scaleY(1.12f)?.setDuration(START_FADE_MS)?.start()
+            view.animate().alpha(0f).setDuration(START_FADE_MS).withEndAction { view.remove() }.start()
+        }
+    }
+
+    private companion object {
+        const val START_SCREEN_MS = 450L
+        const val START_FADE_MS = 220L
     }
 }
 

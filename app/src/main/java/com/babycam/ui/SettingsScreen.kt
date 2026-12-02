@@ -82,6 +82,11 @@ fun SettingsScreen(onBack: () -> Unit, onLocalRecordings: () -> Unit, onRemoteRe
                 )
             }
 
+            SettingsCard(stringResource(R.string.settings_app_icon_title)) {
+                Hint(stringResource(R.string.settings_app_icon_hint))
+                AppIconPicker()
+            }
+
             Hint(stringResource(R.string.settings_privacy))
 
             val ctx = LocalContext.current

@@ -221,6 +221,14 @@
     <string name="settings_this_phone_title">Dieses Handy als Kamera</string>
     <string name="settings_this_phone_hint">Gilt, während dieses Handy die Kamera ist. Gekoppelte Empfänger können diese Einstellungen auch ändern.</string>
     <string name="settings_local_recordings">Aufnahmen auf diesem Handy (%1$d)</string>
+    <string name="settings_app_icon_title">App-Symbol</string>
+    <string name="settings_app_icon_hint">Wähle das Symbol, mit dem BabyCam auf dem Startbildschirm und beim Start erscheint. Es kann ein paar Sekunden dauern, bis der Launcher das neue zeigt.</string>
+    <string name="app_icon_teddy">Teddy</string>
+    <string name="app_icon_moon">Mond</string>
+    <string name="app_icon_eye">Schlafauge</string>
+    <string name="app_icon_baby">Kleines</string>
+    <string name="app_icon_cloud">Traumwolke</string>
+    <string name="app_icon_heart">Herzschlag</string>
     <string name="settings_privacy">Clips bleiben auf dem Kamera-Handy, in einem Speicher, den nur BabyCam lesen kann. Gekoppelte Empfänger laden sie verschlüsselt über dein WLAN. Clips werden nach 7 Tagen gelöscht, und die ältesten, sobald alle zusammen 2 GB belegen.</string>
     <string name="motion_detect">Bewegung erkennen</string>
     <string name="motion_detect_desc">Lautlose Benachrichtigung auf gekoppelten Empfängern, wenn sich das Baby bewegt</string>

@@ -225,6 +225,14 @@
     <string name="settings_this_phone_title">هذا الهاتف ككاميرا</string>
     <string name="settings_this_phone_hint">تُستخدم عندما يكون هذا الهاتف هو الكاميرا. يمكن لأجهزة المشاهِد المقترنة تغيير هذه الإعدادات أيضًا.</string>
     <string name="settings_local_recordings">التسجيلات على هذا الهاتف (%1$d)</string>
+    <string name="settings_app_icon_title">أيقونة التطبيق</string>
+    <string name="settings_app_icon_hint">اختر الأيقونة التي يظهر بها BabyCam على الشاشة الرئيسية وعند فتحه. قد يستغرق ظهور الأيقونة الجديدة بضع ثوانٍ.</string>
+    <string name="app_icon_teddy">دبدوب</string>
+    <string name="app_icon_moon">القمر</string>
+    <string name="app_icon_eye">عين نائمة</string>
+    <string name="app_icon_baby">الصغير</string>
+    <string name="app_icon_cloud">غيمة الأحلام</string>
+    <string name="app_icon_heart">نبض القلب</string>
     <string name="settings_privacy">تبقى المقاطع على هاتف الكاميرا، في مساحة تخزين لا يقرؤها إلا BabyCam. تجلبها أجهزة المشاهِد المقترنة عبر شبكة Wi-Fi لديك بشكل مشفّر. تُحذف المقاطع بعد 7 أيام، وتُحذف الأقدم عندما تبلغ المقاطع كلها 2 غيغابايت.</string>
     <string name="motion_detect">كشف الحركة</string>
     <string name="motion_detect_desc">إشعار صامت على أجهزة المشاهِد المقترنة عندما يتحرك الطفل</string>

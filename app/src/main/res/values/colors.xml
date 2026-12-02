@@ -1,4 +1,4 @@
 <resources>
-    <color name="ic_launcher_background">#FF251F45</color>
+    <color name="splash_background">#FF15122B</color>
     <color name="window_background">#FFFCF8FF</color>
 </resources>
